@@ -34,14 +34,14 @@ updated to the new result.<!-- endInclude -->
 
 This project participates in the [Open Source Maintenance Fee](https://opensourcemaintenancefee.org). The source code stays freely available under the terms of the [license](license.txt). The fee covers the use of the official binary releases, the packages published to NuGet, by organizations that generate revenue from them. Every version released after 1 September 2026 is covered; versions released on or before that date are not.
 
-The fee is paid by [sponsoring VerifyTests](https://github.com/sponsors/VerifyTests) at the monthly tier matching the size of the organization:
+The fee is paid by [sponsoring VerifyTests](https://github.com/sponsors/VerifyTests) at the tier matching the size of the organization, either monthly or for a year up front:
 
-| Organization size | Fee (USD) |
-|---|---|
-| Fewer than 40 employees | [$5/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645063) |
-| 40 to 200 employees | [$20/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645064) |
-| 200 to 1000 employees | [$30/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645065) |
-| More than 1000 employees | [$100/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=651172) |
+| Organization size | Monthly (USD) | Yearly (USD) |
+|---|---|---|
+| Fewer than 40 employees | [$5/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645063) | [$60/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689027) |
+| 40 to 200 employees | [$20/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645064) | [$240/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689028) |
+| 200 to 1000 employees | [$30/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645065) | [$360/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689029) |
+| More than 1000 employees | [$100/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=651172) | [$1,200/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689030) |
 
 From v33, sponsorship is verified at build time by [SponsorCheck](https://github.com/SimonCropp/SponsorCheck). **Nothing phones home: the check runs inside the build, adds no runtime dependency to the packages, and issues no license keys.** A sponsoring organization declares its account once, in a `Directory.Build.props` at the root of the repository, and that covers every project and every Verify package:
 

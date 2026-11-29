@@ -32,16 +32,18 @@ Exempt from the fee:
 
 ## Paying
 
-The fee is paid by [sponsoring VerifyTests](https://github.com/sponsors/VerifyTests) at the monthly tier matching the size of the organization:
+The fee is paid by [sponsoring VerifyTests](https://github.com/sponsors/VerifyTests) at the tier matching the size of the organization, either monthly or for a year up front:
 
-| Organization size | Fee (USD) |
-|---|---|
-| Fewer than 40 employees | [$5/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645063) |
-| 40 to 200 employees | [$20/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645064) |
-| 200 to 1000 employees | [$30/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645065) |
-| More than 1000 employees | [$100/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=651172) |
+| Organization size | Monthly (USD) | Yearly (USD) |
+|---|---|---|
+| Fewer than 40 employees | [$5/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645063) | [$60/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689027) |
+| 40 to 200 employees | [$20/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645064) | [$240/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689028) |
+| 200 to 1000 employees | [$30/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=645065) | [$360/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689029) |
+| More than 1000 employees | [$100/month](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=651172) | [$1,200/year](https://github.com/sponsors/VerifyTests/sponsorships?tier_id=689030) |
 
-GitHub Sponsors bills monthly. Organizations that prefer an invoice can use GitHub's [invoiced billing for sponsorships](https://docs.github.com/en/sponsors/sponsoring-open-source-contributors/paying-for-github-sponsors-by-invoice): an invoice of at least US$5,000 is paid up front into a sponsorship balance, the monthly sponsorship is then drawn from that balance, and the balance can be spent on any sponsorship and does not expire. That is the only way to pay a year up front; a single one-time sponsorship counts as one month for the build-time check below.
+GitHub Sponsors has no yearly billing, so the yearly fee is a one-time sponsorship. It covers one year from the date of payment and does not renew automatically. Only the exact yearly amounts above count as a year for the build-time check below; a one-time sponsorship of any other amount counts as one month. Only the latest one-time payment is visible to that check, so paying a different amount during a paid year replaces the rest of that year with one month from the new payment.
+
+Organizations that prefer an invoice can use GitHub's [invoiced billing for sponsorships](https://docs.github.com/en/sponsors/sponsoring-open-source-contributors/paying-for-github-sponsors-by-invoice): an invoice of at least US$5,000 is paid up front into a sponsorship balance, the monthly sponsorship is then drawn from that balance, and the balance can be spent on any sponsorship and does not expire.
 
 
 ## Declaring fee status in the build (v33 and later)

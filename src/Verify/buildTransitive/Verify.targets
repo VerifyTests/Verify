@@ -32,4 +32,47 @@
       <DependentUpon Condition="'%(DependentUpon)' == ''">%(ParentFile).fs</DependentUpon>
     </Content>
   </ItemGroup>
+  <!--
+  A snapshot can have any extension, and many of them mean something to the build: a .cs or .vb
+  snapshot is compiled, a .resx is embedded, a .xaml is compiled as a page, a .razor or .cshtml is
+  compiled as a component or view, and the Web and Worker SDKs copy .json and .config to the output
+  and publish directories. So snapshots are taken out of every item type that feeds the build, and
+  left as None, so they still show in the IDE.
+  The Razor, Web and Worker SDKs glob their Content after Verify.AfterMicrosoftNetSdk.props, so this
+  cannot happen there. A Content snapshot is moved to None with its metadata, so the nesting above,
+  and any parent the project gave it, is kept. The copy metadata is cleared so it is not copied.
+  -->
+  <ItemGroup Condition="'$(DisableVerifySnapshotExclusion)' != 'true' And '$(EnableDefaultItems)' != 'false'">
+    <Compile Remove="**\*.received.*;**\*.verified.*" Condition="'$(EnableDefaultCompileItems)' != 'false'" />
+    <EmbeddedResource Remove="**\*.received.*;**\*.verified.*" Condition="'$(EnableDefaultEmbeddedResourceItems)' != 'false'" />
+    <Page Remove="**\*.received.*;**\*.verified.*" Condition="'$(EnableDefaultPageItems)' != 'false'" />
+    <ApplicationDefinition Remove="**\*.received.*;**\*.verified.*" Condition="'$(EnableDefaultApplicationDefinition)' != 'false'" />
+    <MauiXaml Remove="**\*.received.*;**\*.verified.*" Condition="'$(EnableDefaultMauiItems)' != 'false'" />
+    <AvaloniaXaml Remove="**\*.received.*;**\*.verified.*" Condition="'$(EnableDefaultAvaloniaItems)' != 'false'" />
+    <Content Update="**\*.received.*;**\*.verified.*" VerifySnapshot="true" Condition="'$(EnableDefaultContentItems)' != 'false'" />
+    <None Include="@(Content->WithMetadataValue('VerifySnapshot', 'true'))"
+          Exclude="@(None)"
+          VerifySnapshot=""
+          CopyToOutputDirectory=""
+          CopyToPublishDirectory="" />
+    <Content Remove="@(Content->WithMetadataValue('VerifySnapshot', 'true'))" />
+    <!-- A type that removes its files from None (eg Page for .xaml) leaves its snapshots in no item -->
+    <None Include="**\*.received.*;**\*.verified.*"
+          Exclude="@(None);$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder)"
+          Condition="'$(EnableDefaultNoneItems)' != 'false' And ($(Language) == 'C#' Or $(Language) == 'VB')" />
+  </ItemGroup>
+  <!-- Nests the snapshots that only became None above. Those already nested are left alone. -->
+  <ItemGroup Condition="('$(DisableVerifyFileNesting)' != 'true') And '$(DisableVerifySnapshotExclusion)' != 'true'">
+    <None Update="**\*.received.*;**\*.verified.*" Condition="$(Language) == 'C#'">
+      <ParentFile Condition="'%(DependentUpon)' == ''">$([System.String]::Copy('%(FileName)').Split('.')[0].Split('(')[0])</ParentFile>
+      <ParentExtension Condition="'%(DependentUpon)' == ''">.cs</ParentExtension>
+      <ParentExtension Condition="'%(DependentUpon)' == '' And '$(VerifyRazorFileCount)' != '0' And Exists('$(MSBuildProjectDirectory)\%(RelativeDir)%(ParentFile).razor.cs')">.razor.cs</ParentExtension>
+      <ParentExtension Condition="'%(DependentUpon)' == '' And '$(VerifyRazorFileCount)' != '0' And '%(ParentExtension)' == '.cs' And !Exists('$(MSBuildProjectDirectory)\%(RelativeDir)%(ParentFile).cs') And Exists('$(MSBuildProjectDirectory)\%(RelativeDir)%(ParentFile).razor')">.razor</ParentExtension>
+      <DependentUpon Condition="'%(DependentUpon)' == ''">%(ParentFile)%(ParentExtension)</DependentUpon>
+    </None>
+    <None Update="**\*.received.*;**\*.verified.*" Condition="$(Language) == 'VB'">
+      <ParentFile Condition="'%(DependentUpon)' == ''">$([System.String]::Copy('%(FileName)').Split('.')[0].Split('(')[0])</ParentFile>
+      <DependentUpon Condition="'%(DependentUpon)' == ''">%(ParentFile).vb</DependentUpon>
+    </None>
+  </ItemGroup>
 </Project>

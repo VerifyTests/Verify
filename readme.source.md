@@ -391,6 +391,21 @@ To opt out of this feature, include the following in the project file:
 ```
 
 
+### Snapshots are excluded from the build
+
+A snapshot can have any extension, and many extensions mean something to the build: a `.verified.cs` or `.verified.vb` would be compiled, a `.verified.resx` embedded, a `.verified.xaml` compiled as a page, a `.verified.razor` or `.verified.cshtml` compiled as a component or view, and the Web and Worker SDKs copy `.verified.json` and `.verified.config` to the output and publish directories.
+
+So snapshot files are removed from the default `Compile`, `EmbeddedResource`, `Content`, `Page`, `ApplicationDefinition`, `MauiXaml` and `AvaloniaXaml` items, and are left as `None` items so they still show, nested, in the IDE. A snapshot that was `Content` keeps any `DependentUpon` it was given, but not its copy settings. Each item type is skipped when its default items are disabled (eg `EnableDefaultCompileItems` is `false`).
+
+To opt out of this feature, include the following in the project file:
+
+```xml
+<PropertyGroup>
+  <DisableVerifySnapshotExclusion>true</DisableVerifySnapshotExclusion>
+</PropertyGroup>
+```
+
+
 ## Media
 
 

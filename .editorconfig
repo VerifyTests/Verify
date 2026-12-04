@@ -344,9 +344,12 @@ resharper_wrap_after_dot_in_method_calls = false
 resharper_wrap_before_binary_pattern_op = false
 resharper_wrap_object_and_collection_initializer_style = chop_always
 resharper_place_simple_initializer_on_single_line = false
+resharper_wrap_lines = false
 
 # space
 resharper_space_around_lambda_arrow = true
+csharp_space_after_cast = true
+resharper_space_within_single_line_array_initializer_braces = false
 
 dotnet_style_require_accessibility_modifiers = never:error
 resharper_place_type_constraints_on_same_line = false

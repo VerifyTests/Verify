@@ -1,0 +1,9 @@
+﻿None
+  Tests.Generated.verified.cs: Tests.cs
+  Tests.Resources.verified.resx: Tests.cs
+Content
+  none
+Compile
+  Tests.Generated.verified.cs: not nested
+EmbeddedResource
+  Tests.Resources.verified.resx: not nested

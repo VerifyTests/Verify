@@ -2,3 +2,7 @@
   Tests.Simple.verified.txt: Tests.vb
 Content
   none
+Compile
+  none
+EmbeddedResource
+  none

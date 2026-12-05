@@ -6,13 +6,13 @@ static class FileComparer
     {
         if (!File.Exists(file.VerifiedPath))
         {
-            await IoHelpers.WriteStream(file.ReceivedPath, receivedStream);
+            await WriteReceivedStream(file.ReceivedPath, receivedStream);
             return new(Equality.New, null, null, null);
         }
 
         if (AllFiles.IsEmptyFile(file.VerifiedPath))
         {
-            await IoHelpers.WriteStream(file.ReceivedPath, receivedStream);
+            await WriteReceivedStream(file.ReceivedPath, receivedStream);
             return new(Equality.NotEqual, null, null, null);
         }
 
@@ -25,7 +25,7 @@ static class FileComparer
         if (receivedStream.CanSeekAndReadLength() &&
             IoHelpers.Length(file.VerifiedPath) != receivedStream.Length)
         {
-            await IoHelpers.WriteStream(file.ReceivedPath, receivedStream);
+            await WriteReceivedStream(file.ReceivedPath, receivedStream);
             return new(Equality.NotEqual, null, null, null);
         }
 
@@ -52,7 +52,11 @@ static class FileComparer
             // Not CopyFile(fileStream.Name): a FileStream built from a handle has no
             // usable Name. WriteStream keeps the copy-by-path fast path and falls back
             // to the handle, which is what the New and empty paths above already do.
-            await IoHelpers.WriteStream(file.ReceivedPath, fileStream);
+            if (!VerifierSettings.AssertOnlyEnabled)
+            {
+                await IoHelpers.WriteStream(file.ReceivedPath, fileStream);
+            }
+
             return new(Equality.NotEqual, compareResult.Message, null, null);
         }
 
@@ -67,7 +71,11 @@ static class FileComparer
 
             receivedStream.MoveToStart();
             receivedStream.ThrowIfEmpty();
-            await IoHelpers.WriteStream(file.ReceivedPath, receivedStream);
+            if (!VerifierSettings.AssertOnlyEnabled)
+            {
+                await IoHelpers.WriteStream(file.ReceivedPath, receivedStream);
+            }
+
             return new(Equality.NotEqual, compareResult.Message, null, null);
         }
 
@@ -82,5 +90,26 @@ static class FileComparer
         memoryStream.MoveToStart();
 
         return await EqualityResult(memoryStream, verifiedStream);
+    }
+
+    static async Task WriteReceivedStream(string path, Stream receivedStream)
+    {
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            await IoHelpers.WriteStream(path, receivedStream);
+            return;
+        }
+
+        if (receivedStream.CanSeekAndReadLength())
+        {
+            receivedStream.ThrowIfEmpty();
+            return;
+        }
+
+        var buffer = new byte[1];
+        if (await receivedStream.ReadAsync(buffer, 0, 1) == 0)
+        {
+            throw new("Empty data not supported.");
+        }
     }
 }

@@ -2,13 +2,15 @@ namespace VerifyTests;
 
 static class FileLockKiller
 {
+    static readonly bool enabledFromEnv;
+
     static FileLockKiller()
     {
         var text = Environment.GetEnvironmentVariable("Verify_KillProcessLockingFile");
-        Enabled = ParseEnvironmentVariable(text);
+        enabledFromEnv = ParseEnvironmentVariable(text);
     }
 
-    public static bool Enabled { get; }
+    public static bool Enabled => !VerifierSettings.AssertOnlyEnabled && enabledFromEnv;
 
     public static bool ParseEnvironmentVariable(string? text)
     {

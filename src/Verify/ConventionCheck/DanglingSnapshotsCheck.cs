@@ -46,12 +46,21 @@ public static class DanglingSnapshotsCheck
     /// tracked. When every framework is accounted for, the union is the complete set of verified
     /// files the project owns, and a file outside it is dangling whatever its name says.
     /// </summary>
-    static DanglingManifest.Merged MergeWithOtherFrameworks(Assembly assembly)
+    static DanglingManifest.Merged MergeWithOtherFrameworks(Assembly assembly) =>
+        MergeWithOtherFrameworks(
+            assembly,
+            trackedVerifiedFiles!,
+            trackedPrefixes!,
+            VerifierSettings.DanglingDir,
+            VerifierSettings.TargetFramework);
+
+    internal static DanglingManifest.Merged MergeWithOtherFrameworks(
+        Assembly assembly,
+        IReadOnlyCollection<string> files,
+        IReadOnlyCollection<string> prefixes,
+        string? directory,
+        string? targetFramework)
     {
-        var files = trackedVerifiedFiles!;
-        var prefixes = trackedPrefixes!;
-        var directory = VerifierSettings.DanglingDir;
-        var targetFramework = VerifierSettings.TargetFramework;
         if (directory is null ||
             targetFramework is null)
         {
@@ -62,6 +71,19 @@ public static class DanglingSnapshotsCheck
 
         try
         {
+            if (VerifierSettings.AssertOnlyEnabled)
+            {
+                // Skip writing a manifest in AssertOnly mode, but still read manifests written
+                // by other frameworks and merge this run's tracked files and prefixes in memory.
+                return DanglingManifest.Read(
+                    directory,
+                    VerifierSettings.TargetFrameworks,
+                    targetFramework,
+                    AssemblyWriteTime(assembly),
+                    files,
+                    prefixes);
+            }
+
             DanglingManifest.Write(directory, targetFramework, files, prefixes);
             return DanglingManifest.Read(
                 directory,

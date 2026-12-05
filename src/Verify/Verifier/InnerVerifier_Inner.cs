@@ -40,7 +40,10 @@ partial class InnerVerifier
 
         // Before this verification can queue, settle or retire anything of its own, so what a run
         // with the switch on left pending is dealt with first
-        InlineSwitchRecords.RetireIfSwitchedOff(settings);
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            InlineSwitchRecords.RetireIfSwitchedOff(settings);
+        }
 
         var inline = ResolveInline(resultTargets);
         InlineEngine? inlineEngine = null;
@@ -63,7 +66,8 @@ partial class InnerVerifier
             // Snapshot call and let the snapshot flow through as a file, which the user then
             // accepts the usual way. Only where the source was actually rewritten, so a build
             // server is left alone.
-            if (InlineEngine.TryRemove(stale) &&
+            if (!VerifierSettings.AssertOnlyEnabled &&
+                InlineEngine.TryRemove(stale) &&
                 stale.Expected is not null)
             {
                 // The literal was the approved snapshot, so it becomes the verified file's
@@ -81,7 +85,8 @@ partial class InnerVerifier
         // The switch is on but this call site is not one it appends to any more: an explicit
         // Snapshot call is there now, or the switch declined it. Its record would otherwise outlive
         // the entry it was written for and retire whatever sits on that line at switch off
-        if (VerifierSettings.inline is not null &&
+        if (!VerifierSettings.AssertOnlyEnabled &&
+            VerifierSettings.inline is not null &&
             inline?.Mode != InlinePatchMode.Append &&
             inlineSourceFile is not null &&
             lineNumber != 0)
@@ -89,7 +94,8 @@ partial class InnerVerifier
             InlineSwitchRecords.Forget(MapSourceFile(inlineSourceFile), lineNumber);
         }
 
-        if (inline is null)
+        if (inline is null &&
+            !VerifierSettings.AssertOnlyEnabled)
         {
             RetireInline();
         }
@@ -97,7 +103,7 @@ partial class InnerVerifier
         var engine = new VerifyEngine(
             directory,
             settings,
-            verifiedFiles,
+            findVerifiedFiles,
             getFileNames,
             getIndexedFileNames,
             settings.TypeName ?? typeName,
@@ -200,6 +206,7 @@ partial class InnerVerifier
         if (settings.inline is { } explicitInline)
         {
             if (VerifierSettings.inlineApplyMaxLinesToExisting &&
+                !VerifierSettings.AssertOnlyEnabled &&
                 !InlineEngine.IsBuildServer() &&
                 ExceedsMaxLines(targets))
             {

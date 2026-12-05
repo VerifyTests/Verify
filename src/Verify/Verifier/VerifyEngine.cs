@@ -3,11 +3,11 @@
 
 namespace VerifyTests;
 
-[DebuggerDisplay("new = {new.Count} | notEquals = {notEquals.Count} | equal = {equal.Count} | delete = {delete.Count}")]
+[DebuggerDisplay("new = {new.Count} | notEquals = {notEquals.Count} | equal = {equal.Count} | delete = {Deletes.Count}")]
 class VerifyEngine(
     string directory,
     VerifySettings settings,
-    IEnumerable<string> verifiedFiles,
+    Func<IEnumerable<string>> findVerifiedFiles,
     GetFileNames getFileNames,
     GetIndexedFileNames getIndexedFileNames,
     string? typeName,
@@ -15,14 +15,17 @@ class VerifyEngine(
     InlineEngine? inlineEngine = null,
     string? migratedExpected = null)
 {
-    bool diffEnabled = !DiffRunner.Disabled &&
+    bool diffEnabled = !VerifierSettings.AssertOnlyEnabled &&
+                       !DiffRunner.Disabled &&
                        settings.diffEnabled &&
                        !BuildServerDetector.Detected;
     List<NewResult> @new = [];
     List<NotEqualResult> notEquals = [];
     List<FilePair> equal = [];
     List<FilePair> autoVerified = [];
-    HashSet<string> delete = [with(verifiedFiles, StringComparer.InvariantCultureIgnoreCase)];
+    HashSet<string>? delete;
+    static readonly HashSet<string> emptyDeletes = new(StringComparer.InvariantCultureIgnoreCase);
+    HashSet<string> Deletes => delete ?? emptyDeletes;
 
     public IReadOnlyList<FilePair> Equal => equal;
     public IReadOnlyList<FilePair> AutoVerified => autoVerified;
@@ -48,6 +51,16 @@ class VerifyEngine(
         }
         catch (Exception exception)
         {
+            if (VerifierSettings.AssertOnlyEnabled)
+            {
+                throw new(
+                    $"""
+                     Failed to compare file:
+                     VerifiedPath: {file.VerifiedPath}
+                     """,
+                    exception);
+            }
+
             throw new(
                 $"""
                  Failed to compare files:
@@ -58,14 +71,26 @@ class VerifyEngine(
         }
     }
 
+    bool HasAutoVerify =>
+        !VerifierSettings.AssertOnlyEnabled &&
+        ((typeName != null && VerifierSettings.autoVerify != null) ||
+         settings.autoVerify != null);
+
     public async Task HandleResults(List<Target> targetList)
     {
+        var shouldShortCircuit = VerifierSettings.FailFastEnabled && !HasAutoVerify;
+
         if (targetList.Count == 1)
         {
             var target = targetList[0];
             if (inlineEngine is not null)
             {
                 await inlineEngine.Compare(target);
+                if (!shouldShortCircuit || inlineEngine.Equality == Equality.Equal)
+                {
+                    PopulateDeletes();
+                }
+
                 return;
             }
 
@@ -74,13 +99,20 @@ class VerifyEngine(
             Track(target, file);
             var result = await GetResult(settings, file, target, false, false);
             HandleCompareResult(result, file);
+            if (!shouldShortCircuit || result.Equality == Equality.Equal)
+            {
+                PopulateDeletes();
+            }
+
             return;
         }
 
         var planned = Plan(targetList);
         var results = new EqualityResult[planned.Count];
+        var compared = new bool[planned.Count];
         var textHasFailed = false;
         var bypassComparers = false;
+        var shortCircuited = false;
 
         // A target that differed tells the ones compared after it. The inlined target is compared
         // by its own engine, so it has to feed the same cascade by hand. Without that a first
@@ -106,51 +138,108 @@ class VerifyEngine(
             }
         }
 
-        foreach (var index in CompareOrder(planned))
+        try
         {
-            var (target, planFile, isFirst) = planned[index];
-            if (planFile is not { } file)
+            foreach (var index in CompareOrder(planned))
             {
-                await inlineEngine!.Compare(target);
-                if (inlineEngine.Equality != Equality.Equal)
+                var (target, planFile, isFirst) = planned[index];
+                if (planFile is not { } file)
                 {
-                    // Always text: Compare refuses a stream outright
-                    NoteDifference(target, true);
+                    await inlineEngine!.Compare(target);
+                    if (inlineEngine.Equality != Equality.Equal)
+                    {
+                        if (shouldShortCircuit)
+                        {
+                            shortCircuited = true;
+                            break;
+                        }
+
+                        // Always text: Compare refuses a stream outright
+                        NoteDifference(target, true);
+                    }
+
+                    continue;
                 }
 
-                continue;
-            }
+                if (isFirst)
+                {
+                    SeedMigrated(file);
+                }
 
-            if (isFirst)
+                Track(target, file);
+
+                // A text target that failed has always made the binary targets after it skip their
+                // comparers: with nothing else to go on, it is the sign that what they were made from
+                // has changed. A target whose source was compared has something better to go on, and
+                // a source that passed says its pages are the pages they were. Without this, an info
+                // file that changed shape had every page of an unchanged document compared exactly.
+                var textFailed = textHasFailed && !SourceCompared(target);
+                compared[index] = true;
+                var result = await GetResult(settings, file, target, textFailed, bypassComparers || SourceDiffered(target));
+                results[index] = result;
+                if (result.Equality != Equality.Equal)
+                {
+                    if (shouldShortCircuit)
+                    {
+                        shortCircuited = true;
+                        break;
+                    }
+
+                    NoteDifference(target, file.IsText);
+                }
+            }
+        }
+        finally
+        {
+            // Dispose streams for targets that were never handed to GetResult
+            // (e.g. skipped due to FailFast short-circuit or an earlier exception).
+            for (var index = 0; index < planned.Count; index++)
             {
-                SeedMigrated(file);
+                if (!compared[index] && planned[index].Target.IsStream)
+                {
+                    await planned[index].Target.StreamData.DisposeAsyncEx();
+                }
             }
-
-            Track(target, file);
-
-            // A text target that failed has always made the binary targets after it skip their
-            // comparers: with nothing else to go on, it is the sign that what they were made from
-            // has changed. A target whose source was compared has something better to go on, and
-            // a source that passed says its pages are the pages they were. Without this, an info
-            // file that changed shape had every page of an unchanged document compared exactly.
-            var textFailed = textHasFailed && !SourceCompared(target);
-            var result = await GetResult(settings, file, target, textFailed, bypassComparers || SourceDiffered(target));
-            if (result.Equality != Equality.Equal)
-            {
-                NoteDifference(target, file.IsText);
-            }
-
-            results[index] = result;
         }
 
         // In the order planned rather than the order compared, so the callbacks and the exception
-        // message list the files as they always have
+        // message list the files as they always have. When short-circuited, this still records
+        // targets that matched before the stop so their diff tools and raised deletes settle.
         for (var index = 0; index < planned.Count; index++)
         {
-            if (planned[index].File is { } file)
+            if (compared[index] && planned[index].File is { } file)
             {
                 HandleCompareResult(results[index], file);
             }
+        }
+
+        if (!shortCircuited)
+        {
+            PopulateDeletes();
+        }
+    }
+
+    void PopulateDeletes()
+    {
+        if (delete is not null)
+        {
+            return;
+        }
+
+        delete = [with(findVerifiedFiles(), StringComparer.InvariantCultureIgnoreCase)];
+        foreach (var item in equal)
+        {
+            delete.Remove(item.VerifiedPath);
+        }
+
+        foreach (var item in @new)
+        {
+            delete.Remove(item.File.VerifiedPath);
+        }
+
+        foreach (var item in notEquals)
+        {
+            delete.Remove(item.File.VerifiedPath);
         }
     }
 
@@ -347,7 +436,8 @@ class VerifyEngine(
     /// </summary>
     void SeedMigrated(in FilePair file)
     {
-        if (migratedExpected is null ||
+        if (VerifierSettings.AssertOnlyEnabled ||
+            migratedExpected is null ||
             File.Exists(file.VerifiedPath))
         {
             return;
@@ -375,32 +465,38 @@ class VerifyEngine(
     void AddMissing(in NewResult item)
     {
         @new.Add(item);
-        delete.Remove(item.File.VerifiedPath);
+        delete?.Remove(item.File.VerifiedPath);
     }
 
     void AddNotEquals(in NotEqualResult notEqual)
     {
         notEquals.Add(notEqual);
-        delete.Remove(notEqual.File.VerifiedPath);
+        delete?.Remove(notEqual.File.VerifiedPath);
     }
 
     void AddEquals(in FilePair item)
     {
-        delete.Remove(item.VerifiedPath);
+        delete?.Remove(item.VerifiedPath);
         equal.Add(item);
     }
 
     public async Task ThrowIfRequired()
     {
-        ProcessEquals();
-        SettleRaisedDeletes();
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            ProcessEquals();
+            SettleRaisedDeletes();
+        }
 
         var inlineFailed = false;
         if (inlineEngine != null)
         {
             if (inlineEngine.Equality == Equality.Equal)
             {
-                inlineEngine.Settle();
+                if (!VerifierSettings.AssertOnlyEnabled)
+                {
+                    inlineEngine.Settle();
+                }
             }
             else
             {
@@ -411,7 +507,7 @@ class VerifyEngine(
         if (!inlineFailed &&
             @new.Count == 0 &&
             notEquals.Count == 0 &&
-            delete.Count == 0)
+            Deletes.Count == 0)
         {
             return;
         }
@@ -419,18 +515,27 @@ class VerifyEngine(
         bool allDeletesVerified;
         bool allNewVerified;
         bool allNotEqualsVerified;
-        try
+        if (VerifierSettings.AssertOnlyEnabled)
         {
-            allDeletesVerified = await ProcessDeletes();
-
-            allNewVerified = await ProcessNew();
-
-            allNotEqualsVerified = await ProcessNotEquals();
+            allDeletesVerified = Deletes.Count == 0;
+            allNewVerified = @new.Count == 0;
+            allNotEqualsVerified = notEquals.Count == 0;
         }
-        finally
+        else
         {
-            // Whatever the three left pending, including when a callback of one threw part way
-            await Report();
+            try
+            {
+                allDeletesVerified = await ProcessDeletes();
+
+                allNewVerified = await ProcessNew();
+
+                allNotEqualsVerified = await ProcessNotEquals();
+            }
+            finally
+            {
+                // Whatever the three left pending, including when a callback of one threw part way
+                await Report();
+            }
         }
 
         var (allInlineVerified, inlineSection) = await ProcessInline(inlineFailed);
@@ -446,15 +551,58 @@ class VerifyEngine(
             return;
         }
 
+        if (VerifierSettings.FailFastEnabled)
+        {
+            throw BuildFailFastException(inlineSection);
+        }
+
         var message = VerifyExceptionMessageBuilder.Build(
             directory,
             @new,
             notEquals,
-            delete,
+            Deletes,
             equal,
             inlineSection,
             inlineHint);
         throw new VerifyException(message);
+    }
+
+    VerifyException BuildFailFastException(InlineSection? inlineSection)
+    {
+        if (inlineSection is not null)
+        {
+            return new($"Verify failed ({inlineSection.Header}): {inlineSection.SourceFile}:{inlineSection.Line}");
+        }
+
+        if (@new.Count > 0)
+        {
+            var file = @new[0].File;
+            return new(FormatFailFastFile("New", file));
+        }
+
+        if (notEquals.Count > 0)
+        {
+            var file = notEquals[0].File;
+            return new(FormatFailFastFile("NotEqual", file));
+        }
+
+        if (Deletes.Count > 0)
+        {
+            var file = Deletes.First();
+            return new($"Verify failed (Delete): {file}");
+        }
+
+        return new("Verify failed.");
+    }
+
+    static string FormatFailFastFile(string kind, in FilePair file)
+    {
+        if (VerifierSettings.AssertOnlyEnabled)
+        {
+            return $"Verify failed ({kind}): {file.VerifiedPath}";
+        }
+
+        return $"Verify failed ({kind}): {file.VerifiedPath}\nReceived: {file.ReceivedPath}";
     }
 
     string? inlineHint;
@@ -469,8 +617,11 @@ class VerifyEngine(
         var engine = inlineEngine!;
         StagedInline? staged = null;
         // The source file stands in for the verified file, because that is where the snapshot lives
-        var verified = IsAutoVerify(engine.MappedSourceFile) && engine.TryApply();
-        if (!verified)
+        var verified = !VerifierSettings.AssertOnlyEnabled &&
+                       IsAutoVerify(engine.MappedSourceFile) &&
+                       engine.TryApply();
+        if (!verified &&
+            !VerifierSettings.AssertOnlyEnabled)
         {
             (inlineHint, staged) = await engine.Queue();
         }
@@ -488,6 +639,11 @@ class VerifyEngine(
 
     internal bool IsAutoVerify(string verifiedFile)
     {
+        if (VerifierSettings.AssertOnlyEnabled)
+        {
+            return false;
+        }
+
         // The global delegate needs the type/method name; the per-settings
         // delegate does not, so it must not be gated on typeName (which is null
         // for the file-level InnerVerifier(directory, name) API).
@@ -508,7 +664,7 @@ class VerifyEngine(
     async Task<bool> ProcessDeletes()
     {
         var verified = true;
-        foreach (var item in delete)
+        foreach (var item in Deletes)
         {
             if (!await ProcessDeletes(item))
             {

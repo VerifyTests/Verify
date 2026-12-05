@@ -10,7 +10,8 @@ class InlineEngine(
     string? typeName,
     string? methodName)
 {
-    bool diffEnabled = !DiffRunner.Disabled &&
+    bool diffEnabled = !VerifierSettings.AssertOnlyEnabled &&
+                       !DiffRunner.Disabled &&
                        settings.diffEnabled &&
                        !IsBuildServer();
 
@@ -182,7 +183,8 @@ class InlineEngine(
     /// </remarks>
     public static void Retire(VerifySettings settings, string? sourceFile, int line, string? memberName)
     {
-        if (DiffRunner.Disabled ||
+        if (VerifierSettings.AssertOnlyEnabled ||
+            DiffRunner.Disabled ||
             !settings.diffEnabled ||
             IsBuildServer())
         {
@@ -226,7 +228,8 @@ class InlineEngine(
     /// </summary>
     public bool TryApply()
     {
-        if (IsBuildServer())
+        if (VerifierSettings.AssertOnlyEnabled ||
+            IsBuildServer())
         {
             return false;
         }
@@ -388,7 +391,8 @@ class InlineEngine(
     /// </summary>
     public static bool TryRemove(InlineInfo inline)
     {
-        if (IsBuildServer())
+        if (VerifierSettings.AssertOnlyEnabled ||
+            IsBuildServer())
         {
             return false;
         }

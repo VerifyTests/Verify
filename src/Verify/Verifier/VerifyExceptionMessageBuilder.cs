@@ -100,8 +100,14 @@ static class VerifyExceptionMessageBuilder
 
     static void AppendFile(string directory, StringBuilder builder, FilePair file)
     {
-        var receivedPath = IoHelpers.GetRelativePath(directory, file.ReceivedPath);
         var verifiedPath = IoHelpers.GetRelativePath(directory, file.VerifiedPath);
+        if (VerifierSettings.AssertOnlyEnabled)
+        {
+            builder.AppendLineN($"  - Verified: {verifiedPath}");
+            return;
+        }
+
+        var receivedPath = IoHelpers.GetRelativePath(directory, file.ReceivedPath);
         builder.AppendLineN($"  - Received: {receivedPath}");
         builder.AppendLineN($"    Verified: {verifiedPath}");
     }
@@ -176,8 +182,18 @@ static class VerifyExceptionMessageBuilder
             builder.AppendLineN();
             foreach (var item in newContentFiles)
             {
-                var receivedPath = IoHelpers.GetRelativePath(directory, item.File.ReceivedPath);
-                builder.AppendLineN($"Received: {receivedPath}");
+                if (VerifierSettings.AssertOnlyEnabled)
+                {
+                    var verifiedPath = IoHelpers.GetRelativePath(directory, item.File.VerifiedPath);
+                    builder.AppendLineN($"Verified: {verifiedPath}");
+                    builder.AppendLineN("Actual:");
+                }
+                else
+                {
+                    var receivedPath = IoHelpers.GetRelativePath(directory, item.File.ReceivedPath);
+                    builder.AppendLineN($"Received: {receivedPath}");
+                }
+
                 builder.AppendLineN(item.ReceivedText);
                 builder.AppendLineN();
             }
@@ -199,8 +215,45 @@ static class VerifyExceptionMessageBuilder
     {
         var item = notEqual.File;
         var message = notEqual.Message;
-        var receivedPath = IoHelpers.GetRelativePath(directory, item.ReceivedPath);
         var verifiedPath = IoHelpers.GetRelativePath(directory, item.VerifiedPath);
+        if (VerifierSettings.AssertOnlyEnabled)
+        {
+            if (message is null)
+            {
+                var diff = Diff(notEqual, textDiffFormat);
+                if (diff is not null)
+                {
+                    builder.AppendLineN(
+                        $"""
+                         Verified: {verifiedPath}
+                         Diff:
+                         {diff}
+                         """);
+                    return;
+                }
+
+                builder.AppendLineN(
+                    $"""
+                     Actual:
+                     {notEqual.ReceivedText}
+                     Verified: {verifiedPath}
+                     {notEqual.VerifiedText}
+                     """);
+            }
+            else
+            {
+                builder.AppendLineN(
+                    $"""
+                     Verified: {verifiedPath}
+                     Compare Result:
+                     {message}
+                     """);
+            }
+
+            return;
+        }
+
+        var receivedPath = IoHelpers.GetRelativePath(directory, item.ReceivedPath);
         if (message is null)
         {
             var diff = Diff(notEqual, textDiffFormat);

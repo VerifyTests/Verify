@@ -4,11 +4,23 @@ static class Comparer
 {
     public static async Task<EqualityResult> Text(FilePair filePair, StringBuilder received, VerifySettings settings, bool bypassComparer = false)
     {
-        IoHelpers.DeleteFileIfEmpty(filePair.VerifiedPath);
-        if (!File.Exists(filePair.VerifiedPath))
+        if (VerifierSettings.AssertOnlyEnabled)
         {
-            IoHelpers.WriteText(filePair.ReceivedPath, received);
-            return new(Equality.New, null, received, null);
+            var info = new FileInfo(filePair.VerifiedPath);
+            if (!info.Exists ||
+                info.Length == 0)
+            {
+                return new(Equality.New, null, received, null);
+            }
+        }
+        else
+        {
+            IoHelpers.DeleteFileIfEmpty(filePair.VerifiedPath);
+            if (!File.Exists(filePair.VerifiedPath))
+            {
+                IoHelpers.WriteText(filePair.ReceivedPath, received);
+                return new(Equality.New, null, received, null);
+            }
         }
 
         // Read with the configured encoding so a BOM-less non-UTF8 UseEncoding
@@ -21,7 +33,11 @@ static class Comparer
                 // Write received before throwing. Otherwise the run produces no output at all,
                 // which reads as "verify silently did nothing" rather than a line ending problem.
                 // Accepting the received file also rewrites verified with \n endings.
-                IoHelpers.WriteText(filePair.ReceivedPath, received);
+                if (!VerifierSettings.AssertOnlyEnabled)
+                {
+                    IoHelpers.WriteText(filePair.ReceivedPath, received);
+                }
+
                 throw new VerifiedLineEndingException(filePair.VerifiedPath, filePair.Extension);
             }
 
@@ -43,7 +59,11 @@ static class Comparer
             return new(Equality.Equal, null, received, verified);
         }
 
-        IoHelpers.WriteText(filePair.ReceivedPath, received);
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            IoHelpers.WriteText(filePair.ReceivedPath, received);
+        }
+
         return new(Equality.NotEqual, result.Message, received, verified);
     }
 

@@ -51,8 +51,15 @@ static class IoHelpers
         DeleteFiles(Files(directory, pattern));
     }
 
-    public static IEnumerable<string> Files(string directory, string pattern) =>
-        Directory.EnumerateFiles(directory, pattern, SearchOption.AllDirectories);
+    public static IEnumerable<string> Files(string directory, string pattern)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return [];
+        }
+
+        return Directory.EnumerateFiles(directory, pattern, SearchOption.AllDirectories);
+    }
 
     public static void DeleteFiles(IEnumerable<string> files)
     {

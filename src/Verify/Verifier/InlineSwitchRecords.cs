@@ -54,7 +54,8 @@ static class InlineSwitchRecords
     /// </summary>
     public static void Write(string sourceFile, int line)
     {
-        if (RecordPath(sourceFile, line) is not { } path)
+        if (VerifierSettings.AssertOnlyEnabled ||
+            RecordPath(sourceFile, line) is not { } path)
         {
             return;
         }
@@ -78,7 +79,8 @@ static class InlineSwitchRecords
     /// </summary>
     public static void Forget(string sourceFile, int line)
     {
-        if (RecordPath(sourceFile, line) is not { } path)
+        if (VerifierSettings.AssertOnlyEnabled ||
+            RecordPath(sourceFile, line) is not { } path)
         {
             return;
         }
@@ -119,7 +121,8 @@ static class InlineSwitchRecords
     /// </summary>
     public static void RetireIfSwitchedOff(VerifySettings settings)
     {
-        if (retired ||
+        if (VerifierSettings.AssertOnlyEnabled ||
+            retired ||
             // On, so whatever is recorded is still pending for a reason
             VerifierSettings.inline is not null ||
             // A retire tells the queue owner something, so it answers to the same switches a queue

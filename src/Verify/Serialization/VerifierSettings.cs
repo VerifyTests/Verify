@@ -168,6 +168,8 @@ public static partial class VerifierSettings
         UniquePrefixDisabled = false;
         UseUniqueDirectorySplitMode = false;
         omitContentFromException = false;
+        AssertOnlyEnabled = false;
+        FailFastEnabled = false;
         textDiffFormat = TextDiffFormat.Compact;
         fixNewlinesOnRead = false;
         ignoreTrailingNewline = false;

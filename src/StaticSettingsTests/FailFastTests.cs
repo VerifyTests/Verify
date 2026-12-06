@@ -1,4 +1,4 @@
-using DiffEngine;
+
 
 // Lives here, rather than in Verify.Tests, since FailFast is a static setting, and this
 // project runs serially with BaseTest resetting VerifierSettings between tests.
@@ -930,7 +930,7 @@ public class FailFastTests :
         FilePair GetFile(Target target) =>
             new(target.Extension, temp.BuildPath($"Migrated.received.{target.Extension}"), temp.BuildPath($"Migrated.verified.{target.Extension}"), target.IsString);
 
-        FilePair GetIndexedFile(Target target, string index) =>
+        static FilePair GetIndexedFile(Target target, string index) =>
             throw new("Each target has a name and extension of its own");
 
         // The literal NotInline just stripped from the source, which only the first target's

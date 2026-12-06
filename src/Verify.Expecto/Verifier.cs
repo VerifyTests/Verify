@@ -1,6 +1,4 @@
-﻿using System.Runtime.ExceptionServices;
-
-namespace VerifyExpecto;
+﻿namespace VerifyExpecto;
 
 public static partial class Verifier
 {

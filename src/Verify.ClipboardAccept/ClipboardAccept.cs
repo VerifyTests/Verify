@@ -1,8 +1,4 @@
-﻿using System.Runtime.InteropServices;
-using DiffEngine;
-using TextCopy;
-
-namespace VerifyTests;
+﻿namespace VerifyTests;
 
 public static class ClipboardAccept
 {

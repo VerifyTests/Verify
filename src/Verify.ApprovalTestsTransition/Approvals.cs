@@ -1,5 +1,3 @@
-using ApprovalTests.Core;
-
 namespace ApprovalTests;
 
 public class Approvals

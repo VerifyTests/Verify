@@ -2,8 +2,6 @@
 // is converted again, how they are compared and what an exclusion applies to. What reaches a diff
 // tool is in StaticSettingsTests, since that is observed through a static seam.
 
-using System.Security;
-
 public class SourceDerivedTests
 {
     [ModuleInitializer]
@@ -39,6 +37,7 @@ public class SourceDerivedTests
             (_, _, _) =>
                 new(
                     null,
+                    // ReSharper disable once RedundantArgumentDefaultValue
                     [new("sdmodern", Stream("not for conversion"), null, performConversion: false)]));
 
         VerifierSettings.RegisterStreamConverter("sdmodern", NeverConverted);
@@ -97,14 +96,13 @@ public class SourceDerivedTests
             (_, _, _) => new(null, null, [new("sdlink", Stream("to be converted again"), "link")]));
         VerifierSettings.RegisterStreamConverter(
             "sdlink",
-            (name, _, _) => new(null, [new("sdpage", Stream("the page, drawn"), name)]));
+            (name, _, _) => new ConversionResult(null, [new("sdpage", Stream("the page, drawn"), name)]));
 
         VerifierSettings.RegisterFileConverter<TypedDocument>(
-            (document, _) =>
-                new(
-                    "the typed info",
-                    new Target("sddoc", Stream(document.Content)),
-                    [new("sdpage", Stream($"page of {document.Content}"), "page_0001")]));
+            (document, _) => new ConversionResult(
+                "the typed info",
+                new Target("sddoc", Stream(document.Content)),
+                [new("sdpage", Stream($"page of {document.Content}"), "page_0001")]));
     }
 
     static bool renderedPage;

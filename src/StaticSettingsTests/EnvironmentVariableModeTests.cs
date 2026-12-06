@@ -1,4 +1,4 @@
-using System.Diagnostics;
+
 
 // Lives here, rather than in Verify.Tests, since ReadEnvironmentVariables mutates static
 // VerifierSettings state, and this project runs serially with BaseTest resetting between tests.
@@ -153,7 +153,7 @@ public class EnvironmentVariableModeTests :
         var errorTask = process.StandardError.ReadToEndAsync();
 
         // Bounded, so a probe that hangs fails this test rather than stalling the serial suite
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        using var timeout = new CancelSource(TimeSpan.FromMinutes(2));
         try
         {
             await process.WaitForExitAsync(timeout.Token);

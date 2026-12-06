@@ -1,6 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
-
 /// <summary>
 /// A verification that is not inline has to drop whatever a previous run queued for its call site.
 /// Nothing else will: settling only ever happened on the inline path, so a test switched to

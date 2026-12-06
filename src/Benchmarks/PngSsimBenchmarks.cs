@@ -1,5 +1,3 @@
-using System.IO.Compression;
-
 [MemoryDiagnoser]
 [SimpleJob(iterationCount: 10, warmupCount: 3)]
 public class PngSsimBenchmarks

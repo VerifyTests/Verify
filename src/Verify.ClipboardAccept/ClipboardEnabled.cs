@@ -1,6 +1,4 @@
-﻿using DiffEngine;
-
-static class ClipboardEnabled
+﻿static class ClipboardEnabled
 {
     static bool clipboardDisabledInEnv;
 

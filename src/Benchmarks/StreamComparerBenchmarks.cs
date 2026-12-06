@@ -1,5 +1,3 @@
-using BenchmarkDotNet.Configs;
-
 // StreamComparer is the default comparer for every binary snapshot, and on a passing run
 // both files are read end to end, so the read path is the whole cost. The branch changed
 // three things, and the ladder below isolates each one:

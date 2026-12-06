@@ -1,5 +1,3 @@
-using System.Buffers;
-
 // StreamComparer as it stood before the current branch, with the two things the branch
 // changed inside ReadBufferAsync lifted to parameters, so each step can be measured on
 // its own:

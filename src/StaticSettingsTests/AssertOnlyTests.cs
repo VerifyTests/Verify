@@ -1,5 +1,5 @@
 #pragma warning disable VerifyDanglingSnapshots
-using DiffEngine;
+
 
 // Lives here, rather than in Verify.Tests, since AssertOnly is a static setting, and this
 // project runs serially with BaseTest resetting VerifierSettings between tests.

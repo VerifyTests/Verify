@@ -1,5 +1,3 @@
-using DiffEngine;
-
 // Lives here, rather than in Verify.Tests, since the queue seam and BuildServerDetector are static,
 // and this project runs serially with BaseTest resetting them between tests.
 //

@@ -6,7 +6,7 @@ public class ReceivedMapTests :
     [Fact]
     public async Task WritesMapToIntermediateDirectory()
     {
-        DiffEngine.BuildServerDetector.Detected = false;
+        BuildServerDetector.Detected = false;
 
         using var temp = new TempDirectory();
         var settings = new VerifySettings();
@@ -29,7 +29,7 @@ public class ReceivedMapTests :
     [Fact]
     public async Task NoMapOnBuildServer()
     {
-        DiffEngine.BuildServerDetector.Detected = true;
+        BuildServerDetector.Detected = true;
 
         using var temp = new TempDirectory();
         var settings = new VerifySettings();
@@ -46,7 +46,7 @@ public class ReceivedMapTests :
     [Fact]
     public async Task NoMapWhenAutoVerified()
     {
-        DiffEngine.BuildServerDetector.Detected = false;
+        BuildServerDetector.Detected = false;
 
         using var temp = new TempDirectory();
         var settings = new VerifySettings();
@@ -67,7 +67,7 @@ public class ReceivedMapTests :
     [Fact]
     public async Task MapIsOverwrittenNotDuplicated()
     {
-        DiffEngine.BuildServerDetector.Detected = false;
+        BuildServerDetector.Detected = false;
 
         using var temp = new TempDirectory();
 
@@ -93,7 +93,7 @@ public class ReceivedMapTests :
     [Fact]
     public async Task MapEnablesAccept()
     {
-        DiffEngine.BuildServerDetector.Detected = false;
+        BuildServerDetector.Detected = false;
 
         using var temp = new TempDirectory();
 

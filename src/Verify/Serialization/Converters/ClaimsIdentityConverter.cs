@@ -1,6 +1,4 @@
-﻿using System.Security.Claims;
-
-namespace VerifyTests;
+﻿namespace VerifyTests;
 
 class ClaimsIdentityConverter :
     WriteOnlyJsonConverter<ClaimsIdentity>

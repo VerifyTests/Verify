@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Sockets;
-using DiffEngine;
 
 // What Verify says to DiffEngine of a source, on the wire. SourceDerivedReportTests stands in for
 // the two calls that say it, so that nothing reaches a tray or a viewer on the machine, and so

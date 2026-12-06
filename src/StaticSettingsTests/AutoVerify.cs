@@ -150,7 +150,7 @@
     [Fact]
     public async Task IncludeBuildserver()
     {
-        DiffEngine.BuildServerDetector.Detected = true;
+        BuildServerDetector.Detected = true;
 
         var path = CurrentFile.Relative("AutoVerify.IncludeBuildserver.verified.txt");
         var fullPath = Path.GetFullPath(path);
@@ -171,7 +171,7 @@
     [Fact]
     public async Task ExcludeBuildserver()
     {
-        DiffEngine.BuildServerDetector.Detected = true;
+        BuildServerDetector.Detected = true;
         var path = CurrentFile.Relative("AutoVerify.ExcludeBuildserver.verified.txt");
         var fullPath = Path.GetFullPath(path);
         File.Delete(fullPath);

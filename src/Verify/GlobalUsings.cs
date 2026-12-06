@@ -1,6 +1,7 @@
 ﻿global using Polyfills;
 global using System.Buffers;
 global using System.Collections.Frozen;
+global using System.Collections.Immutable;
 global using System.ComponentModel;
 global using System.Diagnostics.Contracts;
 global using System.IO.Compression;
@@ -15,5 +16,6 @@ global using System.Xml.Linq;
 global using System.Xml;
 global using System.Runtime.Versioning;
 global using System.Runtime.InteropServices;
+global using System.Security.Claims;
 global using CharSpan = System.ReadOnlySpan<char>;
 global using Culture = System.Globalization.CultureInfo;

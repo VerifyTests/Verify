@@ -27,9 +27,9 @@ Or via the `Verify_AssertOnly` environment variable.
 
 In Fail-Fast mode, Verify short-circuits on the first mismatch or missing snapshot and throws a minimal exception:
 
- * Defers scanning for existing `.verified.*` files until all targets match, skipping directory enumeration on failing tests while still catching stale `.verified.*` files when all targets pass.
- * Stops multi-target verification immediately after the first target that is not equal, disposing any remaining unconsumed target streams cleanly.
- * Skips `VerifyExceptionMessageBuilder` and `TextDiff` line-diff computation, throwing a concise `VerifyException` naming the failure kind (`New`, `NotEqual`, `Delete`, `InlineNew`, or `InlineNotEqual`) and the verified path (or inline `source:line`).
+ * Defers scanning for existing `.verified.*` files until all targets match, skipping that scan on failing tests while still catching stale `.verified.*` files when all targets pass. Without `AssertOnly`, stale `.received.*` files are still cleaned up when each verification starts, which enumerates the snapshot directory.
+ * Stops multi-target verification immediately after the first target that is not equal, disposing any remaining unconsumed target streams cleanly. Targets that were not compared still count as in use, so a delete raised for one of them by an earlier run is withdrawn.
+ * Skips `VerifyExceptionMessageBuilder` and `TextDiff` line-diff computation, throwing a concise `VerifyException` naming the failure kind (`New`, `NotEqual`, `Delete`, `InlineNew`, or `InlineNotEqual`) and the verified path (or inline `source:line`). Without `AssertOnly`, a second line names the `.received.*` file. When `AutoVerify` accepted part of the verification, the message names what is still failing.
  * When used without `AssertOnly`, the single failing target is still written and reported before throwing, and short-circuiting is bypassed if `AutoVerify` is configured so all targets can be accepted in a single run.
 
 ### Enable Fail-Fast
@@ -47,7 +47,7 @@ Both `Verify_AssertOnly` and `Verify_FailFast` parse boolean values leniently (c
 
  * Truthy: `true`, `1`, `yes`, `on`
  * Falsy: `false`, `0`, `no`, `off`, empty, or unset
- * Unrecognized values are logged to `Trace` and treated as `false` rather than throwing during static initialization.
+ * Any other value fails every verification with an exception naming the variable. It is not treated as `false`, since a typo would otherwise drop a run that is meant to be read-only back to writing files without any sign.
 
 Both modes are orthogonal and can be enabled independently or together:
 

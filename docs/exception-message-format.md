@@ -297,7 +297,7 @@ This is useful in CI environments where only the file paths are needed.
 When [Assert-Only or Fail-Fast mode](/docs/assert-only-and-fail-fast.md) is active, the exception message intentionally departs from the standard format:
 
  * **Assert-Only**: File entries omit the `Received:` line (`  - Verified: <path>`) because no `.received.*` file is written to disk. `New:` content entries display `Verified: <path>` followed by `Actual:` and the actual text.
- * **Fail-Fast**: The message skips `Directory:` and `FileContent:` entirely and emits a single-line summary naming the failure kind and path (for example `Verify failed (NotEqual): <verifiedPath>`).
+ * **Fail-Fast**: The message skips `Directory:` and `FileContent:` entirely and emits a summary line naming the failure kind and path (for example `Verify failed (NotEqual): <verifiedPath>`). Without Assert-Only, a second line names the received file (`Received: <receivedPath>`).
 
 `Verify.ExceptionParsing.Parser` expects the standard `Directory:` header and `Received:`/`Verified:` pairs for review/accept tooling, so messages produced under `AssertOnly` or `FailFast` are not accepted by the parser.
 

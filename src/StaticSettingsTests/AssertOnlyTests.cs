@@ -33,10 +33,10 @@ public class AssertOnlyTests :
             raisedDeletes.Add(file);
             return Task.CompletedTask;
         };
-        RaisedDeletes.SettleDelete = file => settledDeletes.Add(file);
-        InlineEngine.AddInline = patch =>
+        RaisedDeletes.SettleDelete = _ => settledDeletes.Add(_);
+        InlineEngine.AddInline = _ =>
         {
-            queuedInlines.Add(patch);
+            queuedInlines.Add(_);
             return Task.FromResult(InlineResult.Queued);
         };
         InlineEngine.SendRetire = (file, line, member) => retiredInlines.Add((file, line, member));
@@ -81,10 +81,10 @@ public class AssertOnlyTests :
         using var temp = new TempDirectory();
 
         // Non-split mode
-        var nonSplitDir = temp.BuildPath($"{nameof(AssertOnlyTests)}.{nameof(PassingTestWithUniqueDirectoryLeavesPreExistingReceivedUntouched)}");
-        Directory.CreateDirectory(nonSplitDir);
-        await File.WriteAllTextAsync(Path.Combine(nonSplitDir, "target.verified.txt"), "expected");
-        var preExistingReceived = Path.Combine(nonSplitDir, "target.received.txt");
+        var nonSplitDirectory = temp.BuildPath($"{nameof(AssertOnlyTests)}.{nameof(PassingTestWithUniqueDirectoryLeavesPreExistingReceivedUntouched)}");
+        Directory.CreateDirectory(nonSplitDirectory);
+        await File.WriteAllTextAsync(Path.Combine(nonSplitDirectory, "target.verified.txt"), "expected");
+        var preExistingReceived = Path.Combine(nonSplitDirectory, "target.received.txt");
         await File.WriteAllTextAsync(preExistingReceived, "keep me");
 
         var settings = Settings(temp);
@@ -96,12 +96,12 @@ public class AssertOnlyTests :
 
         // Split mode
         var splitBase = temp.BuildPath("SplitCase");
-        var splitVerifiedDir = $"{splitBase}.verified";
-        var splitReceivedDir = $"{splitBase}.received";
-        Directory.CreateDirectory(splitVerifiedDir);
-        Directory.CreateDirectory(splitReceivedDir);
-        await File.WriteAllTextAsync(Path.Combine(splitVerifiedDir, "target.txt"), "expected");
-        var splitPreExisting = Path.Combine(splitReceivedDir, "target.txt");
+        var splitVerifiedDirectory = $"{splitBase}.verified";
+        var splitReceivedDirectory = $"{splitBase}.received";
+        Directory.CreateDirectory(splitVerifiedDirectory);
+        Directory.CreateDirectory(splitReceivedDirectory);
+        await File.WriteAllTextAsync(Path.Combine(splitVerifiedDirectory, "target.txt"), "expected");
+        var splitPreExisting = Path.Combine(splitReceivedDirectory, "target.txt");
         await File.WriteAllTextAsync(splitPreExisting, "keep split");
 
         var splitSettings = Settings(temp);
@@ -110,7 +110,7 @@ public class AssertOnlyTests :
         splitSettings.UseUniqueDirectorySplitMode = true;
         await Verify("expected", splitSettings);
 
-        Assert.True(Directory.Exists(splitReceivedDir));
+        Assert.True(Directory.Exists(splitReceivedDirectory));
         Assert.True(File.Exists(splitPreExisting));
         Assert.Equal("keep split", await File.ReadAllTextAsync(splitPreExisting));
     }
@@ -123,11 +123,11 @@ public class AssertOnlyTests :
         var verified = VerifiedPath(temp);
         await File.WriteAllTextAsync(verified, "expected");
 
-        var receivedMapsDir = Path.Combine(
+        var receivedMapsDirectory = Path.Combine(
             AttributeReader.GetIntermediateDirectory(typeof(AssertOnlyTests).Assembly),
             "VerifyReceived");
-        var existingMaps = Directory.Exists(receivedMapsDir)
-            ? Directory.GetFiles(receivedMapsDir).ToHashSet(StringComparer.Ordinal)
+        var existingMaps = Directory.Exists(receivedMapsDirectory)
+            ? Directory.GetFiles(receivedMapsDirectory).ToHashSet(StringComparer.Ordinal)
             : [];
 
         var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual", Settings(temp)));
@@ -140,8 +140,8 @@ public class AssertOnlyTests :
         Assert.Contains("Diff:", exception.Message);
         Assert.Empty(launchedDiffs);
 
-        var currentMaps = Directory.Exists(receivedMapsDir)
-            ? Directory.GetFiles(receivedMapsDir)
+        var currentMaps = Directory.Exists(receivedMapsDirectory)
+            ? Directory.GetFiles(receivedMapsDirectory)
             : [];
         Assert.Empty(currentMaps.Except(existingMaps, StringComparer.Ordinal));
     }
@@ -173,11 +173,11 @@ public class AssertOnlyTests :
         var verified = VerifiedPath(temp, extension: "bin");
         await File.WriteAllBytesAsync(verified, [1, 2, 3, 4]);
 
-        var receivedMapsDir = Path.Combine(
+        var receivedMapsDirectory = Path.Combine(
             AttributeReader.GetIntermediateDirectory(typeof(AssertOnlyTests).Assembly),
             "VerifyReceived");
-        var existingMaps = Directory.Exists(receivedMapsDir)
-            ? Directory.GetFiles(receivedMapsDir).ToHashSet(StringComparer.Ordinal)
+        var existingMaps = Directory.Exists(receivedMapsDirectory)
+            ? Directory.GetFiles(receivedMapsDirectory).ToHashSet(StringComparer.Ordinal)
             : [];
 
         var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify([1, 2, 3, 5], Settings(temp)));
@@ -188,8 +188,8 @@ public class AssertOnlyTests :
         Assert.Contains("Verified:", exception.Message);
         Assert.Empty(launchedDiffs);
 
-        var currentMaps = Directory.Exists(receivedMapsDir)
-            ? Directory.GetFiles(receivedMapsDir)
+        var currentMaps = Directory.Exists(receivedMapsDirectory)
+            ? Directory.GetFiles(receivedMapsDirectory)
             : [];
         Assert.Empty(currentMaps.Except(existingMaps, StringComparer.Ordinal));
     }
@@ -287,11 +287,11 @@ public class AssertOnlyTests :
         await File.WriteAllTextAsync(verified, "expected");
         await File.WriteAllTextAsync(stale, "stale");
 
-        var deleteRecordsDir = Path.Combine(
+        var deleteRecordsDirectory = Path.Combine(
             AttributeReader.GetIntermediateDirectory(typeof(AssertOnlyTests).Assembly),
             RaisedDeletes.DirectoryName);
-        var existingDeletes = Directory.Exists(deleteRecordsDir)
-            ? Directory.GetFiles(deleteRecordsDir).ToHashSet(StringComparer.Ordinal)
+        var existingDeletes = Directory.Exists(deleteRecordsDirectory)
+            ? Directory.GetFiles(deleteRecordsDirectory).ToHashSet(StringComparer.Ordinal)
             : [];
 
         var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify("expected", Settings(temp)));
@@ -302,8 +302,8 @@ public class AssertOnlyTests :
         Assert.Empty(raisedDeletes);
         Assert.Empty(launchedDiffs);
 
-        var currentDeletes = Directory.Exists(deleteRecordsDir)
-            ? Directory.GetFiles(deleteRecordsDir)
+        var currentDeletes = Directory.Exists(deleteRecordsDirectory)
+            ? Directory.GetFiles(deleteRecordsDirectory)
             : [];
         Assert.Empty(currentDeletes.Except(existingDeletes, StringComparer.Ordinal));
     }
@@ -410,11 +410,11 @@ public class AssertOnlyTests :
                                      """;
         await File.WriteAllTextAsync(sourceFile, sourceContent);
 
-        var stagingDir = Path.Combine(
+        var stagingDirectory = Path.Combine(
             AttributeReader.GetIntermediateDirectory(typeof(AssertOnlyTests).Assembly),
             "VerifyInline");
-        var existingStaged = Directory.Exists(stagingDir)
-            ? Directory.GetFiles(stagingDir).ToHashSet(StringComparer.Ordinal)
+        var existingStaged = Directory.Exists(stagingDirectory)
+            ? Directory.GetFiles(stagingDirectory).ToHashSet(StringComparer.Ordinal)
             : [];
 
         // Pass
@@ -445,8 +445,8 @@ public class AssertOnlyTests :
         Assert.Empty(queuedInlines);
         Assert.Empty(retiredInlines);
 
-        var currentStaged = Directory.Exists(stagingDir)
-            ? Directory.GetFiles(stagingDir)
+        var currentStaged = Directory.Exists(stagingDirectory)
+            ? Directory.GetFiles(stagingDirectory)
             : [];
         Assert.Empty(currentStaged.Except(existingStaged, StringComparer.Ordinal));
     }
@@ -564,27 +564,27 @@ public class AssertOnlyTests :
     {
         using var temp = new TempDirectory();
         var assembly = typeof(AssertOnlyTests).Assembly;
-        var assertOnlyDir = Path.Combine(temp.Path, "AssertOnlyDangling");
-        var normalDir = Path.Combine(temp.Path, "NormalDangling");
-        var sharedDir = Path.Combine(temp.Path, "SharedDangling");
+        var assertOnlyDirectory = Path.Combine(temp.Path, "AssertOnlyDangling");
+        var normalDirectory = Path.Combine(temp.Path, "NormalDangling");
+        var sharedDirectory = Path.Combine(temp.Path, "SharedDangling");
 
         // Control: without AssertOnly, manifest IS written
-        DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], normalDir, "net11.0");
-        Assert.True(File.Exists(DanglingManifest.PathFor(normalDir, "net11.0")));
+        DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], normalDirectory, "net11.0");
+        Assert.True(File.Exists(DanglingManifest.PathFor(normalDirectory, "net11.0")));
 
         // Seed a manifest written by another framework before enabling AssertOnly
-        DanglingManifest.Write(sharedDir, "net10.0", ["other.verified.txt"], ["other"]);
+        DanglingManifest.Write(sharedDirectory, "net10.0", ["other.verified.txt"], ["other"]);
 
         // Under AssertOnly, manifest write is skipped and no new directory is created
         VerifierSettings.AssertOnly();
-        var merged = DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], assertOnlyDir, "net11.0");
-        Assert.False(Directory.Exists(assertOnlyDir));
+        var merged = DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], assertOnlyDirectory, "net11.0");
+        Assert.False(Directory.Exists(assertOnlyDirectory));
         Assert.Equal(["a.verified.txt"], merged.Files);
         Assert.Equal(["a"], merged.Prefixes);
 
         // Existing manifests from other frameworks are still read and merged with this run's entries
-        var mergedWithOther = DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], sharedDir, "net11.0");
-        Assert.False(File.Exists(DanglingManifest.PathFor(sharedDir, "net11.0")));
+        var mergedWithOther = DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], sharedDirectory, "net11.0");
+        Assert.False(File.Exists(DanglingManifest.PathFor(sharedDirectory, "net11.0")));
         Assert.Contains("a.verified.txt", mergedWithOther.Files);
         Assert.Contains("other.verified.txt", mergedWithOther.Files);
         Assert.Contains("a", mergedWithOther.Prefixes);

@@ -23,7 +23,7 @@ public class FailFastTests :
             return Task.CompletedTask;
         };
         RaisedDeletes.AddDelete = (_, _) => Task.CompletedTask;
-        RaisedDeletes.SettleDelete = file => settledDeletes.Add(file);
+        RaisedDeletes.SettleDelete = _ => settledDeletes.Add(_);
         InlineEngine.AddInline = _ => Task.FromResult(InlineResult.Queued);
         BuildServerDetector.Detected = false;
         DiffRunner.Disabled = false;
@@ -272,12 +272,12 @@ public class FailFastTests :
         var standaloneSettings = Settings(temp);
         standaloneSettings.UseFileName("NewCase");
         standaloneSettings.DisableDiff();
-        var standaloneEx = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual content", standaloneSettings));
+        var standaloneException = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual content", standaloneSettings));
 
-        Assert.Contains("New", standaloneEx.Message);
-        Assert.Contains(verified, standaloneEx.Message);
-        Assert.DoesNotContain("FileContent:", standaloneEx.Message);
-        Assert.DoesNotContain("actual content", standaloneEx.Message);
+        Assert.Contains("New", standaloneException.Message);
+        Assert.Contains(verified, standaloneException.Message);
+        Assert.DoesNotContain("FileContent:", standaloneException.Message);
+        Assert.DoesNotContain("actual content", standaloneException.Message);
         Assert.True(File.Exists(received));
 
         // Reset and run combined FailFast + AssertOnly
@@ -287,14 +287,14 @@ public class FailFastTests :
         VerifierSettings.AssertOnly();
         var combinedSettings = Settings(temp);
         combinedSettings.UseFileName("NewCase");
-        var combinedEx = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual content", combinedSettings));
+        var combinedException = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual content", combinedSettings));
 
-        Assert.Contains("New", combinedEx.Message);
-        Assert.Contains(verified, combinedEx.Message);
-        Assert.DoesNotContain(".received.", combinedEx.Message);
-        Assert.DoesNotContain("Received:", combinedEx.Message);
-        Assert.DoesNotContain("FileContent:", combinedEx.Message);
-        Assert.DoesNotContain("actual content", combinedEx.Message);
+        Assert.Contains("New", combinedException.Message);
+        Assert.Contains(verified, combinedException.Message);
+        Assert.DoesNotContain(".received.", combinedException.Message);
+        Assert.DoesNotContain("Received:", combinedException.Message);
+        Assert.DoesNotContain("FileContent:", combinedException.Message);
+        Assert.DoesNotContain("actual content", combinedException.Message);
         Assert.False(File.Exists(received));
     }
 
@@ -311,13 +311,13 @@ public class FailFastTests :
         var standaloneSettings = Settings(temp);
         standaloneSettings.UseFileName("NotEqualCase");
         standaloneSettings.DisableDiff();
-        var standaloneEx = await Assert.ThrowsAsync<VerifyException>(() => Verify("line1\nchanged\nline3", standaloneSettings));
+        var standaloneException = await Assert.ThrowsAsync<VerifyException>(() => Verify("line1\nchanged\nline3", standaloneSettings));
 
-        Assert.Contains("NotEqual", standaloneEx.Message);
-        Assert.Contains(verified, standaloneEx.Message);
-        Assert.DoesNotContain("FileContent:", standaloneEx.Message);
-        Assert.DoesNotContain("Diff:", standaloneEx.Message);
-        Assert.DoesNotContain("changed", standaloneEx.Message);
+        Assert.Contains("NotEqual", standaloneException.Message);
+        Assert.Contains(verified, standaloneException.Message);
+        Assert.DoesNotContain("FileContent:", standaloneException.Message);
+        Assert.DoesNotContain("Diff:", standaloneException.Message);
+        Assert.DoesNotContain("changed", standaloneException.Message);
         Assert.True(File.Exists(received));
 
         // Combined FailFast + AssertOnly
@@ -327,14 +327,14 @@ public class FailFastTests :
         VerifierSettings.AssertOnly();
         var combinedSettings = Settings(temp);
         combinedSettings.UseFileName("NotEqualCase");
-        var combinedEx = await Assert.ThrowsAsync<VerifyException>(() => Verify("line1\nchanged\nline3", combinedSettings));
+        var combinedException = await Assert.ThrowsAsync<VerifyException>(() => Verify("line1\nchanged\nline3", combinedSettings));
 
-        Assert.Contains("NotEqual", combinedEx.Message);
-        Assert.Contains(verified, combinedEx.Message);
-        Assert.DoesNotContain(".received.", combinedEx.Message);
-        Assert.DoesNotContain("Received:", combinedEx.Message);
-        Assert.DoesNotContain("FileContent:", combinedEx.Message);
-        Assert.DoesNotContain("Diff:", combinedEx.Message);
+        Assert.Contains("NotEqual", combinedException.Message);
+        Assert.Contains(verified, combinedException.Message);
+        Assert.DoesNotContain(".received.", combinedException.Message);
+        Assert.DoesNotContain("Received:", combinedException.Message);
+        Assert.DoesNotContain("FileContent:", combinedException.Message);
+        Assert.DoesNotContain("Diff:", combinedException.Message);
         Assert.False(File.Exists(received));
     }
 
@@ -350,23 +350,23 @@ public class FailFastTests :
         // InlineNew
         var newSettings = Settings(temp);
         newSettings.Snapshot(null, sourceFile, 7, null);
-        var newEx = await Assert.ThrowsAsync<VerifyException>(() => Verify("some output", newSettings));
-        Assert.Contains("InlineNew", newEx.Message);
-        Assert.Contains($"{sourceFile}:7", newEx.Message);
-        Assert.DoesNotContain("some output", newEx.Message);
-        Assert.DoesNotContain("FileContent:", newEx.Message);
-        Assert.DoesNotContain(".received.", newEx.Message);
+        var newException = await Assert.ThrowsAsync<VerifyException>(() => Verify("some output", newSettings));
+        Assert.Contains("InlineNew", newException.Message);
+        Assert.Contains($"{sourceFile}:7", newException.Message);
+        Assert.DoesNotContain("some output", newException.Message);
+        Assert.DoesNotContain("FileContent:", newException.Message);
+        Assert.DoesNotContain(".received.", newException.Message);
 
         // InlineNotEqual
         var mismatchSettings = Settings(temp);
         mismatchSettings.Snapshot("expected output", sourceFile, 19, "\"expected output\"");
-        var mismatchEx = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual output", mismatchSettings));
-        Assert.Contains("InlineNotEqual", mismatchEx.Message);
-        Assert.Contains($"{sourceFile}:19", mismatchEx.Message);
-        Assert.DoesNotContain("expected output", mismatchEx.Message);
-        Assert.DoesNotContain("actual output", mismatchEx.Message);
-        Assert.DoesNotContain("FileContent:", mismatchEx.Message);
-        Assert.DoesNotContain(".received.", mismatchEx.Message);
+        var mismatchException = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual output", mismatchSettings));
+        Assert.Contains("InlineNotEqual", mismatchException.Message);
+        Assert.Contains($"{sourceFile}:19", mismatchException.Message);
+        Assert.DoesNotContain("expected output", mismatchException.Message);
+        Assert.DoesNotContain("actual output", mismatchException.Message);
+        Assert.DoesNotContain("FileContent:", mismatchException.Message);
+        Assert.DoesNotContain(".received.", mismatchException.Message);
     }
 
     [Fact]
@@ -510,6 +510,108 @@ public class FailFastTests :
         Assert.Contains(firstVerified, settledDeletes);
         // The third target after the mismatch was not compared
         Assert.False(File.Exists(temp.BuildPath("PassedBeforeStop#third.received.txt")));
+    }
+
+    [Fact]
+    public async Task StandaloneFailFastSettlesRaisedDeletesOfTargetsAfterTheStop()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+
+        var firstVerified = temp.BuildPath("SkippedSettle#first.verified.txt");
+        var secondVerified = temp.BuildPath("SkippedSettle#second.verified.txt");
+        await File.WriteAllTextAsync(firstVerified, "expected1");
+        await File.WriteAllTextAsync(secondVerified, "expected2");
+
+        // As if an earlier run, which did not produce the second target, raised a delete for it
+        await RaisedDeletes.Raise(secondVerified, null);
+
+        var settings = Settings(temp);
+        settings.UseFileName("SkippedSettle");
+
+        Target[] targets =
+        [
+            new("txt", "changed1", "first"),
+            new("txt", "expected2", "second")
+        ];
+
+        await Assert.ThrowsAsync<VerifyException>(() => Verify(targets, settings));
+
+        // The stop came before the second target was compared, but the test still produces it, so
+        // accepting the delete would remove a file the test depends on
+        Assert.False(File.Exists(temp.BuildPath("SkippedSettle#second.received.txt")));
+        Assert.Contains(secondVerified, settledDeletes);
+    }
+
+    [Fact]
+    public async Task ShortCircuitOnASourceStillSeedsTheMigratedInlineSnapshot()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+
+        var infoVerified = temp.BuildPath("Migrated.verified.txt");
+        var documentVerified = temp.BuildPath("Migrated.verified.bin");
+        await File.WriteAllBytesAsync(documentVerified, [1, 2, 3]);
+
+        FilePair GetFile(Target target) =>
+            new(target.Extension, temp.BuildPath($"Migrated.received.{target.Extension}"), temp.BuildPath($"Migrated.verified.{target.Extension}"), target.IsString);
+
+        FilePair GetIndexedFile(Target target, string index) =>
+            throw new("Each target has a name and extension of its own");
+
+        // The literal NotInline just stripped from the source, which only the first target's
+        // verified file can now hold
+        var engine = new VerifyEngine(
+            temp.Path,
+            Settings(temp),
+            () => [],
+            GetFile,
+            GetIndexedFile,
+            nameof(FailFastTests),
+            nameof(ShortCircuitOnASourceStillSeedsTheMigratedInlineSnapshot),
+            migratedExpected: "approved");
+
+        // The document is a source, so it is compared ahead of the info, and it differs
+        var document = new Target("bin", new MemoryStream([1, 2, 4]))
+        {
+            Conversion = new(null),
+            IsSource = true
+        };
+        await engine.HandleResults([new("txt", "approved"), document]);
+
+        Assert.Equal("approved", await File.ReadAllTextAsync(infoVerified));
+        var exception = await Assert.ThrowsAsync<VerifyException>(engine.ThrowIfRequired);
+        Assert.Contains("NotEqual", exception.Message);
+        Assert.Contains(documentVerified, exception.Message);
+    }
+
+    [Fact]
+    public async Task MessageNamesWhatAutoVerifyLeftFailing()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+
+        var textVerified = temp.BuildPath("PartialAuto#text.verified.txt");
+        var binaryVerified = temp.BuildPath("PartialAuto#binary.verified.bin");
+        await File.WriteAllBytesAsync(binaryVerified, [1, 2, 3]);
+
+        var settings = Settings(temp);
+        settings.UseFileName("PartialAuto");
+        settings.AutoVerify(_ => _.EndsWith(".txt", StringComparison.Ordinal));
+
+        Target[] targets =
+        [
+            new("txt", "new text", "text"),
+            new("bin", new MemoryStream([1, 2, 4]), "binary")
+        ];
+
+        var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify(targets, settings));
+
+        // The text target was new and auto verified, so it is not what failed
+        Assert.Equal("new text", await File.ReadAllTextAsync(textVerified));
+        Assert.Contains("NotEqual", exception.Message);
+        Assert.Contains(binaryVerified, exception.Message);
+        Assert.DoesNotContain(textVerified, exception.Message);
     }
 
     [Fact]

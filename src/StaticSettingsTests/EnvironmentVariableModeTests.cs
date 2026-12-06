@@ -15,8 +15,11 @@ public class EnvironmentVariableModeTests :
     [InlineData("YES")]
     [InlineData("on")]
     [InlineData("ON")]
-    public void ParseEnvironmentVariable_TrueValues(string value) =>
-        Assert.True(VerifierSettings.ParseEnvironmentVariable("Verify_AssertOnly", value));
+    public void ParseEnvironmentVariable_TrueValues(string value)
+    {
+        Assert.True(VerifierSettings.TryParseEnvironmentVariable(value, out var result));
+        Assert.True(result);
+    }
 
     [Theory]
     [InlineData(null)]
@@ -30,8 +33,11 @@ public class EnvironmentVariableModeTests :
     [InlineData("NO")]
     [InlineData("off")]
     [InlineData("OFF")]
-    public void ParseEnvironmentVariable_FalseValues(string? value) =>
-        Assert.False(VerifierSettings.ParseEnvironmentVariable("Verify_AssertOnly", value));
+    public void ParseEnvironmentVariable_FalseValues(string? value)
+    {
+        Assert.True(VerifierSettings.TryParseEnvironmentVariable(value, out var result));
+        Assert.False(result);
+    }
 
     [Theory]
     [InlineData("invalid")]
@@ -39,11 +45,9 @@ public class EnvironmentVariableModeTests :
     [InlineData("maybe")]
     [InlineData("tru")]
     [InlineData("nope")]
-    public void ParseEnvironmentVariable_InvalidValuesReturnFalseWithoutThrowing(string value)
-    {
-        Assert.False(VerifierSettings.ParseEnvironmentVariable("Verify_AssertOnly", value));
-        Assert.False(VerifierSettings.ParseEnvironmentVariable("Verify_FailFast", value));
-    }
+    [InlineData("Y")]
+    public void ParseEnvironmentVariable_InvalidValuesAreRejected(string value) =>
+        Assert.False(VerifierSettings.TryParseEnvironmentVariable(value, out _));
 
     [Fact]
     public async Task ReadEnvironmentVariablesActivatesAssertOnlyAndFailFast()
@@ -77,66 +81,138 @@ public class EnvironmentVariableModeTests :
         {
             Environment.SetEnvironmentVariable("Verify_AssertOnly", originalAssertOnly);
             Environment.SetEnvironmentVariable("Verify_FailFast", originalFailFast);
+            VerifierSettings.ReadEnvironmentVariables();
         }
     }
 
     [Fact]
-    public async Task Verify_AssertOnly_EnvVarActivatesEndToEndInSubprocess() =>
-        await RunSubprocessProbe("AssertOnly", assertOnly: "true", failFast: null);
+    public async Task InvalidEnvironmentVariableFailsEveryVerification()
+    {
+        var original = Environment.GetEnvironmentVariable("Verify_AssertOnly");
+        try
+        {
+            Environment.SetEnvironmentVariable("Verify_AssertOnly", "Y");
+            VerifierSettings.ReadEnvironmentVariables();
+
+            Assert.False(VerifierSettings.AssertOnlyEnabled);
+
+            using var temp = new TempDirectory();
+            var settings = new VerifySettings();
+            settings.UseDirectory(temp);
+
+            // Twice, since the point is that a misconfigured run cannot go on writing files
+            for (var i = 0; i < 2; i++)
+            {
+                var exception = await Assert.ThrowsAnyAsync<Exception>(() => Verify("actual", settings));
+                Assert.Contains("Verify_AssertOnly", exception.Message);
+                Assert.Contains("`Y`", exception.Message);
+            }
+
+            Assert.Empty(Directory.GetFiles(temp.Path));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("Verify_AssertOnly", original);
+            VerifierSettings.ReadEnvironmentVariables();
+        }
+    }
 
     [Fact]
-    public async Task Verify_FailFast_EnvVarActivatesEndToEndInSubprocess() =>
-        await RunSubprocessProbe("FailFast", assertOnly: null, failFast: "1");
+    public Task Verify_AssertOnly_EnvVarActivatesEndToEndInSubprocess() =>
+        RunSubprocessProbe("AssertOnly", assertOnly: "true", failFast: null);
 
     [Fact]
-    public async Task Verify_BothEnvVarsActivateEndToEndInSubprocess() =>
-        await RunSubprocessProbe("Both", assertOnly: "yes", failFast: "on");
+    public Task Verify_FailFast_EnvVarActivatesEndToEndInSubprocess() =>
+        RunSubprocessProbe("FailFast", assertOnly: null, failFast: "1");
 
     [Fact]
-    public async Task InvalidEnvVarsDoNotThrowDuringStaticInitInSubprocess() =>
-        await RunSubprocessProbe("Invalid", assertOnly: "bogus", failFast: "not-a-bool");
+    public Task Verify_BothEnvVarsActivateEndToEndInSubprocess() =>
+        RunSubprocessProbe("Both", assertOnly: "yes", failFast: "on");
+
+    [Fact]
+    public Task InvalidEnvVarsFailVerificationWithoutBreakingStaticInitInSubprocess() =>
+        RunSubprocessProbe("Invalid", assertOnly: "bogus", failFast: "not-a-bool");
 
     static async Task RunSubprocessProbe(string mode, string? assertOnly, string? failFast)
     {
+        using var temp = new TempDirectory();
+        // Written by the probe once its assertions have passed. The exit code alone would also pass
+        // a run whose filter matched nothing, so that no test ran at all
+        var marker = Path.Combine(temp.Path, "probe-passed");
+
+        var startInfo = BuildStartInfo();
+        startInfo.ArgumentList.Add("-method");
+        startInfo.ArgumentList.Add($"*{nameof(EnvironmentVariableSubprocessProbe)}.{nameof(EnvironmentVariableSubprocessProbe.Probe)}*");
+        startInfo.Environment["Verify_TestSubprocessMode"] = mode;
+        startInfo.Environment["Verify_TestSubprocessMarker"] = marker;
+        SetOrRemove(startInfo, "Verify_AssertOnly", assertOnly);
+        SetOrRemove(startInfo, "Verify_FailFast", failFast);
+
+        using var process = Process.Start(startInfo)!;
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+
+        // Bounded, so a probe that hangs fails this test rather than stalling the serial suite
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw new($"Subprocess probe '{mode}' did not exit within two minutes.");
+        }
+
+        var output = await outputTask;
+        var error = await errorTask;
+
+        Assert.True(
+            process.ExitCode == 0,
+            $"Subprocess probe '{mode}' failed with exit code {process.ExitCode}.\nSTDOUT:\n{output}\nSTDERR:\n{error}");
+        Assert.True(
+            File.Exists(marker),
+            $"Subprocess probe '{mode}' exited without running the probe.\nSTDOUT:\n{output}\nSTDERR:\n{error}");
+    }
+
+    /// <summary>
+    /// The probe runs on the host running this process, so on the same runtime, rather than on
+    /// whatever dotnet is first on the PATH. Under dotnet test that host is the test application's
+    /// own executable; under other runners it is the dotnet host, which is handed the assembly.
+    /// </summary>
+    static ProcessStartInfo BuildStartInfo()
+    {
         var assemblyPath = typeof(EnvironmentVariableModeTests).Assembly.Location;
-        var startInfo = new ProcessStartInfo("dotnet")
+        var processPath = Environment.ProcessPath!;
+        var processName = Path.GetFileNameWithoutExtension(processPath);
+        var startInfo = new ProcessStartInfo
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false
         };
+
+        if (processName.Equals(Path.GetFileNameWithoutExtension(assemblyPath), StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.FileName = processPath;
+            return startInfo;
+        }
+
+        startInfo.FileName = processName.Equals("dotnet", StringComparison.OrdinalIgnoreCase) ? processPath : "dotnet";
         startInfo.ArgumentList.Add(assemblyPath);
-        startInfo.ArgumentList.Add("-method");
-        startInfo.ArgumentList.Add($"*{nameof(EnvironmentVariableSubprocessProbe)}.{nameof(EnvironmentVariableSubprocessProbe.Probe)}*");
-        startInfo.Environment["Verify_TestSubprocessMode"] = mode;
-        if (assertOnly is null)
+        return startInfo;
+    }
+
+    static void SetOrRemove(ProcessStartInfo startInfo, string name, string? value)
+    {
+        if (value is null)
         {
-            startInfo.Environment.Remove("Verify_AssertOnly");
+            startInfo.Environment.Remove(name);
         }
         else
         {
-            startInfo.Environment["Verify_AssertOnly"] = assertOnly;
+            startInfo.Environment[name] = value;
         }
-
-        if (failFast is null)
-        {
-            startInfo.Environment.Remove("Verify_FailFast");
-        }
-        else
-        {
-            startInfo.Environment["Verify_FailFast"] = failFast;
-        }
-
-        using var process = Process.Start(startInfo)!;
-        var stdoutTask = process.StandardOutput.ReadToEndAsync();
-        var stderrTask = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var stdout = await stdoutTask;
-        var stderr = await stderrTask;
-
-        Assert.True(
-            process.ExitCode == 0,
-            $"Subprocess probe '{mode}' failed with exit code {process.ExitCode}.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}");
     }
 }
 
@@ -206,12 +282,28 @@ public class EnvironmentVariableSubprocessProbe
                 break;
 
             case "Invalid":
+                // Reaching here at all says reading the values did not throw from the type
+                // initializer, which would have failed every access to VerifierSettings
                 Assert.False(VerifierSettings.AssertOnlyEnabled);
                 Assert.False(VerifierSettings.FailFastEnabled);
+                using (var temp = new TempDirectory())
+                {
+                    var settings = new VerifySettings();
+                    settings.UseDirectory(temp);
+                    var exception = await Assert.ThrowsAnyAsync<Exception>(() => Verify("actual", settings));
+                    Assert.Contains("Verify_AssertOnly", exception.Message);
+                    Assert.Empty(Directory.GetFiles(temp.Path));
+                }
+
                 break;
 
             default:
                 throw new($"Unknown probe mode: {mode}");
+        }
+
+        if (Environment.GetEnvironmentVariable("Verify_TestSubprocessMarker") is { Length: > 0 } marker)
+        {
+            await File.WriteAllTextAsync(marker, "passed");
         }
     }
 }

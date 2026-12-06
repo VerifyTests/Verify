@@ -75,6 +75,8 @@ public partial class InnerVerifier :
         Ensure.NotEmpty(typeName);
         Ensure.NotEmpty(methodName);
         Ensure.NotEmpty(methodParameters);
+        // Before the before callbacks, so a throw leaves no after callback unbalanced
+        VerifierSettings.ThrowIfEnvironmentVariableInvalid();
         SetVerifyHasBeenRun($"{typeName}.{methodName}");
         settings.RunBeforeCallbacks();
         this.settings = settings;
@@ -174,6 +176,7 @@ public partial class InnerVerifier :
     {
         Ensure.NotEmpty(directory);
         Ensure.NotEmpty(name);
+        VerifierSettings.ThrowIfEnvironmentVariableInvalid();
         if (settings == null)
         {
             this.settings = new();

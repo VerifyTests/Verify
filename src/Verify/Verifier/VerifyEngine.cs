@@ -1,6 +1,8 @@
 // ReSharper disable ConvertToUsingDeclaration
 // ReSharper disable UseAwaitUsing
 
+using System.Runtime.ExceptionServices;
+
 namespace VerifyTests;
 
 [DebuggerDisplay("new = {new.Count} | notEquals = {notEquals.Count} | equal = {equal.Count} | delete = {Deletes.Count}")]
@@ -108,6 +110,18 @@ class VerifyEngine(
         }
 
         var planned = Plan(targetList);
+
+        // Ahead of every comparison rather than with the first target's, because the sources are
+        // compared before it and FailFast can stop at one of them. The source file no longer holds
+        // the literal by now, so a seed that never ran would lose the approved snapshot outright
+        foreach (var item in planned)
+        {
+            if (item is {IsFirst: true, File: { } firstFile})
+            {
+                SeedMigrated(firstFile);
+            }
+        }
+
         var results = new EqualityResult[planned.Count];
         var compared = new bool[planned.Count];
         var textHasFailed = false;
@@ -142,7 +156,7 @@ class VerifyEngine(
         {
             foreach (var index in CompareOrder(planned))
             {
-                var (target, planFile, isFirst) = planned[index];
+                var (target, planFile, _) = planned[index];
                 if (planFile is not { } file)
                 {
                     await inlineEngine!.Compare(target);
@@ -159,11 +173,6 @@ class VerifyEngine(
                     }
 
                     continue;
-                }
-
-                if (isFirst)
-                {
-                    SeedMigrated(file);
                 }
 
                 Track(target, file);
@@ -189,17 +198,17 @@ class VerifyEngine(
                 }
             }
         }
-        finally
+        catch
         {
-            // Dispose streams for targets that were never handed to GetResult
-            // (e.g. skipped due to FailFast short-circuit or an earlier exception).
-            for (var index = 0; index < planned.Count; index++)
-            {
-                if (!compared[index] && planned[index].Target.IsStream)
-                {
-                    await planned[index].Target.StreamData.DisposeAsyncEx();
-                }
-            }
+            // The comparison's exception is what the caller needs, so a stream that fails to
+            // dispose must not replace it
+            await DisposeUncompared(planned, compared);
+            throw;
+        }
+
+        if (await DisposeUncompared(planned, compared) is { } disposeException)
+        {
+            ExceptionDispatchInfo.Capture(disposeException).Throw();
         }
 
         // In the order planned rather than the order compared, so the callbacks and the exception
@@ -207,9 +216,18 @@ class VerifyEngine(
         // targets that matched before the stop so their diff tools and raised deletes settle.
         for (var index = 0; index < planned.Count; index++)
         {
-            if (compared[index] && planned[index].File is { } file)
+            if (planned[index].File is not { } file)
+            {
+                continue;
+            }
+
+            if (compared[index])
             {
                 HandleCompareResult(results[index], file);
+            }
+            else
+            {
+                skipped.Add(file);
             }
         }
 
@@ -241,6 +259,40 @@ class VerifyEngine(
         {
             delete.Remove(item.File.VerifiedPath);
         }
+    }
+
+    // The files of targets FailFast stopped before comparing. Still produced by the test, so their
+    // verified files are in use just as much as the compared ones are
+    List<FilePair> skipped = [];
+
+    /// <summary>
+    /// Disposes the stream of every target that was never handed to GetResult, which disposes the
+    /// ones it is given: those FailFast stopped before, or those after a comparison that threw.
+    /// Each in its own try, so one that throws does not leave the rest open.
+    /// </summary>
+    static async Task<Exception?> DisposeUncompared(List<Planned> planned, bool[] compared)
+    {
+        Exception? first = null;
+        for (var index = 0; index < planned.Count; index++)
+        {
+            var target = planned[index].Target;
+            if (compared[index] ||
+                !target.IsStream)
+            {
+                continue;
+            }
+
+            try
+            {
+                await target.StreamData.DisposeAsyncEx();
+            }
+            catch (Exception exception)
+            {
+                first ??= exception;
+            }
+        }
+
+        return first;
     }
 
     /// <summary>
@@ -493,10 +545,8 @@ class VerifyEngine(
         {
             if (inlineEngine.Equality == Equality.Equal)
             {
-                if (!VerifierSettings.AssertOnlyEnabled)
-                {
-                    inlineEngine.Settle();
-                }
+                // A no-op under AssertOnly, which turns the inline engine's diff off
+                inlineEngine.Settle();
             }
             else
             {
@@ -553,7 +603,7 @@ class VerifyEngine(
 
         if (VerifierSettings.FailFastEnabled)
         {
-            throw BuildFailFastException(inlineSection);
+            throw BuildFailFastException(inlineSection, allInlineVerified);
         }
 
         var message = VerifyExceptionMessageBuilder.Build(
@@ -567,37 +617,77 @@ class VerifyEngine(
         throw new VerifyException(message);
     }
 
-    VerifyException BuildFailFastException(InlineSection? inlineSection)
+    /// <summary>
+    /// Names the first thing that is still failing. Auto verify can accept part of a verification
+    /// and leave the rest, and what it accepted is not the failure: its received file has already
+    /// been moved onto the verified one.
+    /// </summary>
+    VerifyException BuildFailFastException(InlineSection? inlineSection, bool inlineVerified)
     {
+        var accepted = new HashSet<string>(autoVerified.Select(_ => _.VerifiedPath), StringComparer.OrdinalIgnoreCase);
+
+        if (inlineSection is not null &&
+            !inlineVerified)
+        {
+            return FailFastInline(inlineSection);
+        }
+
+        foreach (var item in @new)
+        {
+            if (!accepted.Contains(item.File.VerifiedPath))
+            {
+                return new(FormatFailFastFile("New", item.File, true));
+            }
+        }
+
+        foreach (var item in notEquals)
+        {
+            if (!accepted.Contains(item.File.VerifiedPath))
+            {
+                return new(FormatFailFastFile("NotEqual", item.File, true));
+            }
+        }
+
+        // ProcessDeletes leaves pending the deletes it did not auto verify. Nothing is processed
+        // under AssertOnly, so there every delete still stands
+        IReadOnlyCollection<string> deletes = VerifierSettings.AssertOnlyEnabled ? Deletes : pendingDeletes;
+        if (deletes.Count > 0)
+        {
+            return new($"Verify failed (Delete): {deletes.First()}");
+        }
+
+        // Everything was auto verified and the verification throws anyway, as ThrowException asks.
+        // So name what was accepted, without a received file that is no longer there
         if (inlineSection is not null)
         {
-            return new($"Verify failed ({inlineSection.Header}): {inlineSection.SourceFile}:{inlineSection.Line}");
+            return FailFastInline(inlineSection);
         }
 
         if (@new.Count > 0)
         {
-            var file = @new[0].File;
-            return new(FormatFailFastFile("New", file));
+            return new(FormatFailFastFile("New", @new[0].File, false));
         }
 
         if (notEquals.Count > 0)
         {
-            var file = notEquals[0].File;
-            return new(FormatFailFastFile("NotEqual", file));
+            return new(FormatFailFastFile("NotEqual", notEquals[0].File, false));
         }
 
         if (Deletes.Count > 0)
         {
-            var file = Deletes.First();
-            return new($"Verify failed (Delete): {file}");
+            return new($"Verify failed (Delete): {Deletes.First()}");
         }
 
         return new("Verify failed.");
     }
 
-    static string FormatFailFastFile(string kind, in FilePair file)
+    static VerifyException FailFastInline(InlineSection inlineSection) =>
+        new($"Verify failed ({inlineSection.Header}): {inlineSection.SourceFile}:{inlineSection.Line}");
+
+    static string FormatFailFastFile(string kind, in FilePair file, bool hasReceived)
     {
-        if (VerifierSettings.AssertOnlyEnabled)
+        if (!hasReceived ||
+            VerifierSettings.AssertOnlyEnabled)
         {
             return $"Verify failed ({kind}): {file.VerifiedPath}";
         }
@@ -616,12 +706,12 @@ class VerifyEngine(
 
         var engine = inlineEngine!;
         StagedInline? staged = null;
-        // The source file stands in for the verified file, because that is where the snapshot lives
-        var verified = !VerifierSettings.AssertOnlyEnabled &&
-                       IsAutoVerify(engine.MappedSourceFile) &&
+        // The source file stands in for the verified file, because that is where the snapshot lives.
+        // Under AssertOnly neither branch acts: IsAutoVerify is false, and Queue returns without
+        // queueing since AssertOnly turns the inline engine's diff off
+        var verified = IsAutoVerify(engine.MappedSourceFile) &&
                        engine.TryApply();
-        if (!verified &&
-            !VerifierSettings.AssertOnlyEnabled)
+        if (!verified)
         {
             (inlineHint, staged) = await engine.Queue();
         }
@@ -710,6 +800,13 @@ class VerifyEngine(
         foreach (var item in @new)
         {
             RaisedDeletes.SettleIfRaised(item.File.VerifiedPath);
+        }
+
+        // FailFast stopped before comparing these, but the test still produced them. A delete
+        // left raised for one would, once accepted, remove a file the test depends on
+        foreach (var item in skipped)
+        {
+            RaisedDeletes.SettleIfRaised(item.VerifiedPath);
         }
     }
 

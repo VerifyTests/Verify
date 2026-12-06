@@ -170,6 +170,7 @@ public static partial class VerifierSettings
         omitContentFromException = false;
         AssertOnlyEnabled = false;
         FailFastEnabled = false;
+        invalidEnvironmentVariable = null;
         textDiffFormat = TextDiffFormat.Compact;
         fixNewlinesOnRead = false;
         ignoreTrailingNewline = false;

@@ -10,7 +10,8 @@ class InlineEngine(
     string? typeName,
     string? methodName)
 {
-    bool diffEnabled = !DiffRunner.Disabled &&
+    bool diffEnabled = !VerifierSettings.AssertOnlyEnabled &&
+                       !DiffRunner.Disabled &&
                        settings.diffEnabled &&
                        !IsBuildServer();
 
@@ -25,6 +26,13 @@ class InlineEngine(
     /// otherwise only observable from the owner.
     /// </summary>
     internal static Action<string, int, string?> SendRetire = DiffRunner.RetireInline;
+
+    /// <summary>
+    /// Swapped in tests, as <see cref="AddInline" /> is. Staging ends by opening a diff tool on the
+    /// received and expected files it wrote, so no test could otherwise go through it.
+    /// </summary>
+    internal static Func<string, string, Task> LaunchStaged =
+        (received, expected) => DiffRunner.LaunchForTextAsync(received, expected, VerifierSettings.Encoding);
 
     /// <summary>
     /// Swapped in tests. Every source rewrite below is a no-op on a build server, so the tests that
@@ -182,7 +190,8 @@ class InlineEngine(
     /// </remarks>
     public static void Retire(VerifySettings settings, string? sourceFile, int line, string? memberName)
     {
-        if (DiffRunner.Disabled ||
+        if (VerifierSettings.AssertOnlyEnabled ||
+            DiffRunner.Disabled ||
             !settings.diffEnabled ||
             IsBuildServer())
         {
@@ -226,7 +235,8 @@ class InlineEngine(
     /// </summary>
     public bool TryApply()
     {
-        if (IsBuildServer())
+        if (VerifierSettings.AssertOnlyEnabled ||
+            IsBuildServer())
         {
             return false;
         }
@@ -344,7 +354,7 @@ class InlineEngine(
 
         if (diffEnabled)
         {
-            await DiffRunner.LaunchForTextAsync(received, expected, VerifierSettings.Encoding);
+            await LaunchStaged(received, expected);
         }
 
         return new(received, expected, patch);
@@ -388,7 +398,8 @@ class InlineEngine(
     /// </summary>
     public static bool TryRemove(InlineInfo inline)
     {
-        if (IsBuildServer())
+        if (VerifierSettings.AssertOnlyEnabled ||
+            IsBuildServer())
         {
             return false;
         }

@@ -97,7 +97,7 @@ partial class InnerVerifier
         var engine = new VerifyEngine(
             directory,
             settings,
-            verifiedFiles,
+            findVerifiedFiles,
             getFileNames,
             getIndexedFileNames,
             settings.TypeName ?? typeName,
@@ -200,6 +200,7 @@ partial class InnerVerifier
         if (settings.inline is { } explicitInline)
         {
             if (VerifierSettings.inlineApplyMaxLinesToExisting &&
+                !VerifierSettings.AssertOnlyEnabled &&
                 !InlineEngine.IsBuildServer() &&
                 ExceedsMaxLines(targets))
             {

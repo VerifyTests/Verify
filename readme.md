@@ -1168,6 +1168,7 @@ Browser testing via
   * [Inline Snapshots](/docs/inline-snapshots.md)
   * [Exception Message Format](/docs/exception-message-format.md)
   * [Build server](/docs/build-server.md)
+  * [Assert-Only and Fail-Fast](/docs/assert-only-and-fail-fast.md)
   * [Kill process locking file](/docs/kill-process-locking-file.md)
   * [Comparers](/docs/comparer.md)
   * [Converters](/docs/converter.md)

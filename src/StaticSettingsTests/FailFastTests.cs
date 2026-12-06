@@ -9,6 +9,7 @@ public class FailFastTests :
 {
     List<FilePair> launchedDiffs = [];
     List<string> settledDeletes = [];
+    List<InlinePatch> queuedInlines = [];
     Func<FilePair, string?, Task> originalLaunchDiff = VerifyEngine.LaunchDiff;
     Func<string, string?, Task> originalAddDelete = RaisedDeletes.AddDelete;
     Action<string> originalSettleDelete = RaisedDeletes.SettleDelete;
@@ -24,7 +25,11 @@ public class FailFastTests :
         };
         RaisedDeletes.AddDelete = (_, _) => Task.CompletedTask;
         RaisedDeletes.SettleDelete = _ => settledDeletes.Add(_);
-        InlineEngine.AddInline = _ => Task.FromResult(InlineResult.Queued);
+        InlineEngine.AddInline = _ =>
+        {
+            queuedInlines.Add(_);
+            return Task.FromResult(InlineResult.Queued);
+        };
         BuildServerDetector.Detected = false;
         DiffRunner.Disabled = false;
     }
@@ -369,6 +374,112 @@ public class FailFastTests :
         Assert.DoesNotContain(".received.", mismatchException.Message);
     }
 
+    /// <summary>
+    /// The inline tests above also turn AssertOnly on, and that turns the inline engine's diff off,
+    /// so none of them reaches the queue. On its own FailFast only shortens the message: the
+    /// failing snapshot is still handed over for review, which is the only way it gets accepted.
+    /// </summary>
+    [Fact]
+    public async Task StandaloneFailFastStillQueuesTheFailingInlineSnapshot()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+        // Deliberately not this file: the verifies below queue a patch, and pointing it at real
+        // source would let an accept rewrite it
+        var sourceFile = temp.BuildPath("InlineStandalone.cs");
+        await File.WriteAllTextAsync(sourceFile, "// fake");
+
+        // InlineNew
+        var newSettings = Settings(temp);
+        newSettings.Snapshot(null, sourceFile, 7, null);
+        var newException = await Assert.ThrowsAsync<VerifyException>(() => Verify("some output", newSettings));
+
+        Assert.Contains("InlineNew", newException.Message);
+        Assert.Contains($"{sourceFile}:7", newException.Message);
+        Assert.DoesNotContain("some output", newException.Message);
+        Assert.DoesNotContain("FileContent:", newException.Message);
+        var newPatch = Assert.Single(queuedInlines);
+        Assert.Equal(sourceFile, newPatch.SourceFile);
+        Assert.Equal(7, newPatch.LineHint);
+        Assert.Equal("some output", newPatch.NewContent);
+        Assert.Null(newPatch.OriginalValue);
+
+        // InlineNotEqual
+        queuedInlines.Clear();
+        var mismatchSettings = Settings(temp);
+        mismatchSettings.Snapshot("expected output", sourceFile, 19, "\"expected output\"");
+        var mismatchException = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual output", mismatchSettings));
+
+        Assert.Contains("InlineNotEqual", mismatchException.Message);
+        Assert.Contains($"{sourceFile}:19", mismatchException.Message);
+        Assert.DoesNotContain("expected output", mismatchException.Message);
+        Assert.DoesNotContain("actual output", mismatchException.Message);
+        Assert.DoesNotContain("FileContent:", mismatchException.Message);
+        var mismatchPatch = Assert.Single(queuedInlines);
+        Assert.Equal(sourceFile, mismatchPatch.SourceFile);
+        Assert.Equal(19, mismatchPatch.LineHint);
+        Assert.Equal("actual output", mismatchPatch.NewContent);
+        Assert.Equal("expected output", mismatchPatch.OriginalValue);
+
+        // An inline snapshot has no received file, so the queue is all either failure left behind
+        Assert.Empty(launchedDiffs);
+        Assert.Equal([sourceFile], Directory.GetFiles(temp.Path));
+    }
+
+    /// <summary>
+    /// The inlined target is compared ahead of the file targets, so a stop there leaves them
+    /// uncompared: nothing of theirs is written or opened, and the snapshot that failed is the one
+    /// thing put up for review.
+    /// </summary>
+    [Fact]
+    public async Task StandaloneFailFastInlineMismatchQueuesOnlyTheInlineTarget()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+
+        var secondVerified = temp.BuildPath("InlineMultiStandalone#second.verified.bin");
+        await File.WriteAllBytesAsync(secondVerified, [1, 2, 3]);
+
+        var secondComparerCalls = 0;
+        var sourceFile = temp.BuildPath("InlineMultiStandalone.cs");
+        await File.WriteAllTextAsync(sourceFile, "// fake");
+
+        var settings = Settings(temp);
+        settings.UseFileName("InlineMultiStandalone");
+        settings.Snapshot("expected", sourceFile, 12, "\"expected\"");
+        settings.UseStreamComparer(
+            (_, _, _) =>
+            {
+                secondComparerCalls++;
+                return Task.FromResult(CompareResult.Equal);
+            },
+            "bin");
+
+        var secondStream = new TrackingStream([1, 2, 4]);
+        Target[] targets =
+        [
+            new("txt", "actual"),
+            new("bin", secondStream, "second")
+        ];
+
+        var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify(targets, settings));
+
+        Assert.Equal(0, secondComparerCalls);
+        Assert.True(secondStream.Disposed);
+        Assert.Contains("InlineNotEqual", exception.Message);
+        Assert.Contains($"{sourceFile}:12", exception.Message);
+        Assert.DoesNotContain(".received.", exception.Message);
+        var patch = Assert.Single(queuedInlines);
+        Assert.Equal(sourceFile, patch.SourceFile);
+        Assert.Equal(12, patch.LineHint);
+        Assert.Equal("actual", patch.NewContent);
+        Assert.Empty(launchedDiffs);
+        // What was there to begin with, so no received file under any name for the skipped target
+        Assert.Equal(
+            [secondVerified, sourceFile],
+            Directory.GetFiles(temp.Path).OrderBy(_ => _, StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task StandaloneFailFastStillReportsSingleFailingTarget()
     {
@@ -406,6 +517,49 @@ public class FailFastTests :
         Assert.Equal([firstVerified], mismatchFiles);
         var launched = Assert.Single(launchedDiffs);
         Assert.Equal(firstVerified, launched.VerifiedPath);
+    }
+
+    /// <summary>
+    /// The directory convention builds its file names, and its deferred scan for verified files,
+    /// apart from the file convention the rest of these tests go through.
+    /// </summary>
+    [Fact]
+    public async Task StandaloneFailFastStopsAtTheFirstMismatchInAUniqueDirectory()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+
+        var directory = temp.BuildPath("UniqueStandalone");
+        Directory.CreateDirectory(directory);
+        var firstVerified = Path.Combine(directory, "first.verified.txt");
+        var firstReceived = Path.Combine(directory, "first.received.txt");
+        var secondVerified = Path.Combine(directory, "second.verified.txt");
+        await File.WriteAllTextAsync(firstVerified, "expected1");
+        await File.WriteAllTextAsync(secondVerified, "expected2");
+
+        var settings = Settings(temp);
+        settings.UseFileName("UniqueStandalone");
+        settings.UseUniqueDirectory();
+
+        Target[] targets =
+        [
+            new("txt", "actual1", "first"),
+            new("txt", "actual2", "second")
+        ];
+
+        var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify(targets, settings));
+
+        Assert.Contains("NotEqual", exception.Message);
+        Assert.Contains(firstVerified, exception.Message);
+        Assert.Contains(firstReceived, exception.Message);
+        Assert.DoesNotContain(secondVerified, exception.Message);
+        Assert.DoesNotContain("FileContent:", exception.Message);
+        var launched = Assert.Single(launchedDiffs);
+        Assert.Equal(firstVerified, launched.VerifiedPath);
+        // The second target was never compared, so it has no received file
+        Assert.Equal(
+            [firstReceived, firstVerified, secondVerified],
+            Directory.GetFiles(directory).OrderBy(_ => _, StringComparer.Ordinal));
     }
 
     [Fact]

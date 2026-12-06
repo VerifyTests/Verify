@@ -8,7 +8,7 @@ public partial class InnerVerifier :
     string directory;
     GetFileNames getFileNames = null!;
     GetIndexedFileNames getIndexedFileNames = null!;
-    IEnumerable<string> verifiedFiles = null!;
+    Func<IEnumerable<string>> findVerifiedFiles = null!;
     Counter counter;
     internal static bool verifyHasBeenRun;
     internal static string? verifyHasBeenRunBy;
@@ -75,6 +75,8 @@ public partial class InnerVerifier :
         Ensure.NotEmpty(typeName);
         Ensure.NotEmpty(methodName);
         Ensure.NotEmpty(methodParameters);
+        // Before the before callbacks, so a throw leaves no after callback unbalanced
+        VerifierSettings.ThrowIfEnvironmentVariableInvalid();
         SetVerifyHasBeenRun($"{typeName}.{methodName}");
         settings.RunBeforeCallbacks();
         this.settings = settings;
@@ -101,7 +103,10 @@ public partial class InnerVerifier :
 
         directory = ResolveDirectory(sourceFile, settings, pathInfo);
 
-        Directory.CreateDirectory(directory);
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            Directory.CreateDirectory(directory);
+        }
 
         // Recorded here rather than alongside the files, so that a test counts as existing even when
         // it produces none: an inline snapshot, a verification that throws, or one whose targets are
@@ -171,6 +176,7 @@ public partial class InnerVerifier :
     {
         Ensure.NotEmpty(directory);
         Ensure.NotEmpty(name);
+        VerifierSettings.ThrowIfEnvironmentVariableInvalid();
         if (settings == null)
         {
             this.settings = new();
@@ -215,13 +221,16 @@ public partial class InnerVerifier :
 
         counter = StartCounter(this.settings);
 
-        Directory.CreateDirectory(directory);
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            Directory.CreateDirectory(directory);
+        }
 
         var prefix = Path.Combine(directory, name);
         DanglingSnapshotsCheck.TrackPrefix(prefix);
         ValidatePrefix(this.settings, prefix);
 
-        verifiedFiles = MatchingFileFinder.FindVerified(name, directory);
+        findVerifiedFiles = () => MatchingFileFinder.FindVerified(name, directory);
 
         getFileNames = target =>
         {
@@ -300,8 +309,12 @@ public partial class InnerVerifier :
         {
             var verifiedDirectory = $"{directoryPrefix}.verified";
             var receivedDirectory = $"{directoryPrefix}{receivedUniqueness}.received";
-            Directory.CreateDirectory(verifiedDirectory);
-            verifiedFiles = IoHelpers.Files(verifiedDirectory, "*");
+            if (!VerifierSettings.AssertOnlyEnabled)
+            {
+                Directory.CreateDirectory(verifiedDirectory);
+            }
+
+            findVerifiedFiles = () => IoHelpers.Files(verifiedDirectory, "*");
 
             getFileNames = target =>
             {
@@ -322,12 +335,19 @@ public partial class InnerVerifier :
                     target.IsString);
             };
 
-            IoHelpers.DeleteDirectory(receivedDirectory);
+            if (!VerifierSettings.AssertOnlyEnabled)
+            {
+                IoHelpers.DeleteDirectory(receivedDirectory);
+            }
         }
         else
         {
-            Directory.CreateDirectory(directoryPrefix);
-            verifiedFiles = IoHelpers.Files(directoryPrefix, "*.verified.*");
+            if (!VerifierSettings.AssertOnlyEnabled)
+            {
+                Directory.CreateDirectory(directoryPrefix);
+            }
+
+            findVerifiedFiles = () => IoHelpers.Files(directoryPrefix, "*.verified.*");
 
             getFileNames = target =>
                 new(
@@ -342,7 +362,10 @@ public partial class InnerVerifier :
                     Path.Combine(directoryPrefix, $"{target.NameOrTarget}#{index}.verified.{target.Extension}"),
                     target.IsString);
 
-            IoHelpers.DeleteFiles(directoryPrefix, $"*{receivedUniqueness}.received.*");
+            if (!VerifierSettings.AssertOnlyEnabled)
+            {
+                IoHelpers.DeleteFiles(directoryPrefix, $"*{receivedUniqueness}.received.*");
+            }
         }
     }
 
@@ -402,7 +425,7 @@ public partial class InnerVerifier :
             ValidatePrefix(settings, pathPrefixReceived);
         }
 
-        verifiedFiles = MatchingFileFinder.FindVerified(verifiedPrefix, directory);
+        findVerifiedFiles = () => MatchingFileFinder.FindVerified(verifiedPrefix, directory);
 
         getFileNames = target =>
         {
@@ -439,7 +462,10 @@ public partial class InnerVerifier :
                 target.IsString);
         };
 
-        MatchingFileFinder.DeleteReceived(receivedPrefix, directory);
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            MatchingFileFinder.DeleteReceived(receivedPrefix, directory);
+        }
     }
 
     (string receivedPrefix, string verifiedPrefix) PrefixForFileConvention(Namer namer, string typeAndMethod, Action<StringBuilder>? receivedParameters, Action<StringBuilder>? verifiedParameters)
@@ -530,7 +556,11 @@ public partial class InnerVerifier :
 
         var mappedSettingsOrInfoDirectory = IoHelpers.GetMappedBuildPath(settingsOrInfoDirectory);
         var directory = Path.Combine(sourceFileDirectory, mappedSettingsOrInfoDirectory);
-        Directory.CreateDirectory(directory);
+        if (!VerifierSettings.AssertOnlyEnabled)
+        {
+            Directory.CreateDirectory(directory);
+        }
+
         return directory;
     }
 
@@ -545,7 +575,8 @@ public partial class InnerVerifier :
 
     static void ValidatePrefix(VerifySettings settings, string filePathPrefix)
     {
-        if (settings.UniquePrefixDisabled ||
+        if (VerifierSettings.AssertOnlyEnabled ||
+            settings.UniquePrefixDisabled ||
             VerifierSettings.UniquePrefixDisabled)
         {
             return;

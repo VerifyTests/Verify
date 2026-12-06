@@ -57,6 +57,13 @@ To use it requires the  `VerifyDanglingSnapshots` warning to to be disabled usin
 When running tests locally, it is not possible to detect if all tests are being run, or only a subset. As such `DanglingSnapshots.Run()` will only perform checks when executed on a build server.
 
 
+## Not in Assert-Only mode
+
+[Assert-Only mode](/docs/assert-only-and-fail-fast.md) writes nothing to disk, and that includes the manifest. With no run recording what it tracked, a multi targeted project cannot tell the snapshots of a test that exists on one target framework only from the snapshots of a deleted test. As such `DanglingSnapshots.Run()` performs no checks when Assert-Only is enabled.
+
+Dangling snapshots are then reported only by a build server run that does not enable Assert-Only. A project that enables Assert-Only for every build server run gets no dangling snapshot checks.
+
+
 ## Usage
 
 In the tear-down of a test run (after all test have run), call `DanglingSnapshots.Run()`.

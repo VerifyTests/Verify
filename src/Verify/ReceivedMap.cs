@@ -29,7 +29,8 @@ static class ReceivedMap
 
     public static void Write(in FilePair file, string? source)
     {
-        if (BuildServerDetector.Detected)
+        if (VerifierSettings.AssertOnlyEnabled ||
+            BuildServerDetector.Detected)
         {
             // Maps exist for local tooling to accept snapshots. A build server has nothing to consume
             // them, and the paths recorded do not apply off the agent.

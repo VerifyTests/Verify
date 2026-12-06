@@ -15,6 +15,11 @@ static class MatchingFileFinder
 
     static List<string> Find(string directory, string fileNamePrefix, string marker)
     {
+        if (!Directory.Exists(directory))
+        {
+            return [];
+        }
+
         // Directory.EnumerateFiles inserts a separator only when the directory
         // does not already end with one, so the file-name offset depends on
         // whether the directory has a trailing separator (e.g. UseDirectory("snapshots/")).

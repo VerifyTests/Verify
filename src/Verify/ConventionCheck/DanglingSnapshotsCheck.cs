@@ -18,9 +18,27 @@ public static class DanglingSnapshotsCheck
     /// </summary>
     internal static void TrackPrefix(string prefix) => trackedPrefixes?.Add(prefix);
 
+    /// <summary>
+    /// Only on a build server, and not under AssertOnly.
+    /// <para>
+    /// Locally there is no telling a full run from a filtered one, and every snapshot of a test
+    /// that was not run would be reported.
+    /// </para>
+    /// <para>
+    /// AssertOnly writes nothing, the manifest included, so no run publishes what it tracked for
+    /// the runs of the other target frameworks to read. A multi targeted project could then never
+    /// tell the snapshots of a test that only another framework has from those of a deleted one,
+    /// and would report them. The check stands down instead: a build server run without
+    /// AssertOnly performs it in full.
+    /// </para>
+    /// </summary>
+    internal static bool Enabled =>
+        BuildServerDetector.Detected &&
+        !VerifierSettings.AssertOnlyEnabled;
+
     public static void Run()
     {
-        if (!BuildServerDetector.Detected)
+        if (!Enabled)
         {
             return;
         }

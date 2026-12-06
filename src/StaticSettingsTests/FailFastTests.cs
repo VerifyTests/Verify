@@ -10,10 +10,14 @@ public class FailFastTests :
     List<FilePair> launchedDiffs = [];
     List<string> settledDeletes = [];
     List<InlinePatch> queuedInlines = [];
+    List<(string Received, string Verified)> killedDiffs = [];
+    List<(string Received, string Expected)> launchedStaged = [];
     Func<FilePair, string?, Task> originalLaunchDiff = VerifyEngine.LaunchDiff;
+    Action<string, string> originalKillDiff = VerifyEngine.KillDiff;
     Func<string, string?, Task> originalAddDelete = RaisedDeletes.AddDelete;
     Action<string> originalSettleDelete = RaisedDeletes.SettleDelete;
     Func<InlinePatch, Task<InlineResult>> originalAddInline = InlineEngine.AddInline;
+    Func<string, string, Task> originalLaunchStaged = InlineEngine.LaunchStaged;
     bool originalDiffRunnerDisabled = DiffRunner.Disabled;
 
     public FailFastTests()
@@ -23,12 +27,18 @@ public class FailFastTests :
             launchedDiffs.Add(file);
             return Task.CompletedTask;
         };
+        VerifyEngine.KillDiff = (received, verified) => killedDiffs.Add((received, verified));
         RaisedDeletes.AddDelete = (_, _) => Task.CompletedTask;
         RaisedDeletes.SettleDelete = _ => settledDeletes.Add(_);
         InlineEngine.AddInline = _ =>
         {
             queuedInlines.Add(_);
             return Task.FromResult(InlineResult.Queued);
+        };
+        InlineEngine.LaunchStaged = (received, expected) =>
+        {
+            launchedStaged.Add((received, expected));
+            return Task.CompletedTask;
         };
         BuildServerDetector.Detected = false;
         DiffRunner.Disabled = false;
@@ -37,10 +47,22 @@ public class FailFastTests :
     public void Dispose()
     {
         VerifyEngine.LaunchDiff = originalLaunchDiff;
+        VerifyEngine.KillDiff = originalKillDiff;
         RaisedDeletes.AddDelete = originalAddDelete;
         RaisedDeletes.SettleDelete = originalSettleDelete;
         InlineEngine.AddInline = originalAddInline;
+        InlineEngine.LaunchStaged = originalLaunchStaged;
         DiffRunner.Disabled = originalDiffRunnerDisabled;
+    }
+
+    sealed class FailingDisposeStream(byte[] data) :
+        MemoryStream(data)
+    {
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            throw new IOException("dispose failed");
+        }
     }
 
     sealed class TrackingStream(byte[] data) :
@@ -480,6 +502,47 @@ public class FailFastTests :
             Directory.GetFiles(temp.Path).OrderBy(_ => _, StringComparer.Ordinal));
     }
 
+    /// <summary>
+    /// With no viewer to take it, the snapshot is staged to files instead, and those are then the
+    /// only way to it. The short message names them, as it names the received file of a file
+    /// target, and says why nothing was opened for review.
+    /// </summary>
+    [Fact]
+    public async Task StandaloneFailFastNamesTheStagedFilesWhenThereIsNoViewer()
+    {
+        VerifierSettings.FailFast();
+        InlineEngine.AddInline = _ => Task.FromResult(InlineResult.NoViewerFound);
+        using var temp = new TempDirectory();
+        var sourceFile = temp.BuildPath("InlineStaged.cs");
+        await File.WriteAllTextAsync(sourceFile, "// fake");
+
+        var settings = Settings(temp);
+        settings.Snapshot("expected output", sourceFile, 19, "\"expected output\"");
+        var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual output", settings));
+
+        var (received, expected) = Assert.Single(launchedStaged);
+        var patch = $"{received[..^".received.txt".Length]}.inlinepatch";
+        try
+        {
+            Assert.StartsWith(
+                $"Verify failed (InlineNotEqual): {sourceFile}:19\nReceived: {received}\nExpected: {expected}\nPatch: {patch}\nNo DiffEngineViewer was found",
+                exception.Message);
+            // Named rather than shown: the content is in the files
+            Assert.DoesNotContain("actual output", exception.Message);
+            Assert.DoesNotContain("FileContent:", exception.Message);
+            Assert.Equal("actual output", await File.ReadAllTextAsync(received));
+            Assert.Equal("expected output", await File.ReadAllTextAsync(expected));
+            Assert.True(File.Exists(patch));
+        }
+        finally
+        {
+            // Staged under obj, which outlives the temp directory
+            File.Delete(received);
+            File.Delete(expected);
+            File.Delete(patch);
+        }
+    }
+
     [Fact]
     public async Task StandaloneFailFastStillReportsSingleFailingTarget()
     {
@@ -632,6 +695,80 @@ public class FailFastTests :
         Assert.False(File.Exists(staleVerified));
     }
 
+    /// <summary>
+    /// The scan for verified files is only deferred where FailFast can stop at a comparison.
+    /// Everywhere else it runs ahead of them, because a comparison that fails writes a received
+    /// file, and a target whose name holds <c>.verified.</c> (VerifyDirectory over a tree of
+    /// snapshots) gives that file a name the scan takes for a verified one. Found after the fact,
+    /// the received file was reported as a verified file no target produced.
+    /// </summary>
+    [Fact]
+    public async Task ReceivedFileOfATargetNamedLikeAVerifiedFileIsNotADelete()
+    {
+        using var temp = new TempDirectory();
+
+        var verified = temp.BuildPath("NamedLikeVerified#a.verified.verified.txt");
+        var received = temp.BuildPath("NamedLikeVerified#a.verified.received.txt");
+        await File.WriteAllTextAsync(verified, "old");
+
+        var deletes = new List<string>();
+        var settings = Settings(temp);
+        settings.UseFileName("NamedLikeVerified");
+        settings.OnDelete((file, _) =>
+        {
+            deletes.Add(file);
+            return Task.CompletedTask;
+        });
+
+        Target[] targets = [new("txt", "new", "a.verified")];
+
+        var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify(targets, settings));
+
+        Assert.Contains("NotEqual:", exception.Message);
+        // The full message lists names under its Directory line rather than paths
+        Assert.Contains(Path.GetFileName(verified), exception.Message);
+        Assert.DoesNotContain("Delete:", exception.Message);
+        Assert.Empty(deletes);
+        Assert.True(File.Exists(received));
+    }
+
+    /// <summary>
+    /// The same received file under auto verify, where being taken for a stale verified file got
+    /// it deleted ahead of the accept that was about to move it. With FailFast on as well, since
+    /// auto verify is what stops FailFast from short circuiting.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutoVerifyAcceptsATargetNamedLikeAVerifiedFile(bool failFast)
+    {
+        if (failFast)
+        {
+            VerifierSettings.FailFast();
+        }
+
+        using var temp = new TempDirectory();
+
+        var verified = temp.BuildPath("AutoNamedLikeVerified#a.verified.verified.txt");
+        var received = temp.BuildPath("AutoNamedLikeVerified#a.verified.received.txt");
+        var staleVerified = temp.BuildPath("AutoNamedLikeVerified#stale.verified.txt");
+        await File.WriteAllTextAsync(verified, "old");
+        await File.WriteAllTextAsync(staleVerified, "stale");
+
+        var settings = Settings(temp);
+        settings.UseFileName("AutoNamedLikeVerified");
+        settings.AutoVerify();
+
+        Target[] targets = [new("txt", "new", "a.verified")];
+
+        await Verify(targets, settings);
+
+        Assert.Equal("new", await File.ReadAllTextAsync(verified));
+        Assert.False(File.Exists(received));
+        // What the scan is for still happens: a verified file no target produced is removed
+        Assert.False(File.Exists(staleVerified));
+    }
+
     [Fact]
     public async Task StandaloneFailFastRecordsTargetsThatPassedBeforeStop()
     {
@@ -695,6 +832,89 @@ public class FailFastTests :
         // accepting the delete would remove a file the test depends on
         Assert.False(File.Exists(temp.BuildPath("SkippedSettle#second.received.txt")));
         Assert.Contains(secondVerified, settledDeletes);
+    }
+
+    /// <summary>
+    /// Every received file of the test goes when a verification starts, and only the target the
+    /// stop was at gets its own back. A diff tool an earlier run opened for a target after the stop
+    /// would be left showing a file that is no longer there.
+    /// </summary>
+    [Fact]
+    public async Task StandaloneFailFastClosesTheDiffsOfTargetsAfterTheStop()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+
+        var firstVerified = temp.BuildPath("SkippedDiff#first.verified.txt");
+        var firstReceived = temp.BuildPath("SkippedDiff#first.received.txt");
+        var secondVerified = temp.BuildPath("SkippedDiff#second.verified.txt");
+        var secondReceived = temp.BuildPath("SkippedDiff#second.received.txt");
+        await File.WriteAllTextAsync(firstVerified, "expected1");
+        await File.WriteAllTextAsync(secondVerified, "expected2");
+        // As a run without FailFast left them: both targets differed, each with a diff tool open
+        await File.WriteAllTextAsync(firstReceived, "changed1");
+        await File.WriteAllTextAsync(secondReceived, "changed2");
+
+        var settings = Settings(temp);
+        settings.UseFileName("SkippedDiff");
+
+        Target[] targets =
+        [
+            new("txt", "changed1", "first"),
+            new("txt", "changed2", "second")
+        ];
+
+        await Assert.ThrowsAsync<VerifyException>(() => Verify(targets, settings));
+
+        // The first target's received file was written again, and its diff is the one launched
+        Assert.True(File.Exists(firstReceived));
+        var launched = Assert.Single(launchedDiffs);
+        Assert.Equal(firstVerified, launched.VerifiedPath);
+        // The second target's was not, so its diff is closed
+        Assert.False(File.Exists(secondReceived));
+        Assert.Equal([(secondReceived, secondVerified)], killedDiffs);
+    }
+
+    /// <summary>
+    /// A skipped stream that fails to dispose does not take the place of the target FailFast
+    /// stopped at. That target's received file is already written, so it is reported as any other
+    /// is, and the dispose failure goes with it as the inner exception.
+    /// </summary>
+    [Fact]
+    public async Task SkippedStreamThatFailsToDisposeDoesNotReplaceTheMismatch()
+    {
+        VerifierSettings.FailFast();
+        using var temp = new TempDirectory();
+
+        var firstVerified = temp.BuildPath("DisposeFailure#first.verified.txt");
+        var firstReceived = temp.BuildPath("DisposeFailure#first.received.txt");
+        await File.WriteAllTextAsync(firstVerified, "expected1");
+
+        var mismatchFiles = new List<string>();
+        var settings = Settings(temp);
+        settings.UseFileName("DisposeFailure");
+        settings.OnVerifyMismatch((pair, _, _) =>
+        {
+            mismatchFiles.Add(pair.VerifiedPath);
+            return Task.CompletedTask;
+        });
+
+        Target[] targets =
+        [
+            new("txt", "actual1", "first"),
+            new("bin", new FailingDisposeStream([1, 2, 3]), "second")
+        ];
+
+        var exception = await Assert.ThrowsAsync<VerifyException>(() => Verify(targets, settings));
+
+        Assert.Contains("NotEqual", exception.Message);
+        Assert.Contains(firstVerified, exception.Message);
+        var disposeFailure = Assert.IsType<IOException>(exception.InnerException);
+        Assert.Equal("dispose failed", disposeFailure.Message);
+        Assert.True(File.Exists(firstReceived));
+        Assert.Equal([firstVerified], mismatchFiles);
+        var launched = Assert.Single(launchedDiffs);
+        Assert.Equal(firstVerified, launched.VerifiedPath);
     }
 
     [Fact]

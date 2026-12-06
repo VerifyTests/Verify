@@ -28,6 +28,13 @@ class InlineEngine(
     internal static Action<string, int, string?> SendRetire = DiffRunner.RetireInline;
 
     /// <summary>
+    /// Swapped in tests, as <see cref="AddInline" /> is. Staging ends by opening a diff tool on the
+    /// received and expected files it wrote, so no test could otherwise go through it.
+    /// </summary>
+    internal static Func<string, string, Task> LaunchStaged =
+        (received, expected) => DiffRunner.LaunchForTextAsync(received, expected, VerifierSettings.Encoding);
+
+    /// <summary>
     /// Swapped in tests. Every source rewrite below is a no-op on a build server, so the tests that
     /// cover those rewrites need the check off. Scoped to inline rather than moving
     /// BuildServerDetector.Detected, which is global and would reach tests running in parallel.
@@ -347,7 +354,7 @@ class InlineEngine(
 
         if (diffEnabled)
         {
-            await DiffRunner.LaunchForTextAsync(received, expected, VerifierSettings.Encoding);
+            await LaunchStaged(received, expected);
         }
 
         return new(received, expected, patch);

@@ -161,7 +161,9 @@ static class VerifyExceptionMessageBuilder
             builder.AppendLineN($"{inlineContent.Header}:");
             builder.AppendLineN();
             builder.AppendLineN($"Source: {inlineContent.SourceFile}:{inlineContent.Line}");
-            builder.AppendLineN("Received:");
+            // Nothing is received under AssertOnly, so the text takes the label a file target's
+            // does there, and a message of an AssertOnly run never says Received
+            builder.AppendLineN(VerifierSettings.AssertOnlyEnabled ? "Actual:" : "Received:");
             builder.AppendLineN(inlineContent.ReceivedText);
             if (!inlineContent.IsNew)
             {

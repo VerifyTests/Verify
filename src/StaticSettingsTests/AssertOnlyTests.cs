@@ -428,12 +428,17 @@ public class AssertOnlyTests :
         failSettings.Snapshot("expected", sourceFile, 3, "\"expected\"");
         var mismatchException = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual", failSettings));
         Assert.Contains("InlineNotEqual:", mismatchException.Message);
+        // Nothing was received, so the text takes the label a file target's does under AssertOnly
+        Assert.Contains("Actual:\nactual\nExpected:\nexpected", mismatchException.Message);
+        Assert.DoesNotContain("Received:", mismatchException.Message);
 
         // Fail (New)
         var newSettings = Settings(temp);
         newSettings.Snapshot(null, sourceFile, 3, null);
         var newException = await Assert.ThrowsAsync<VerifyException>(() => Verify("actual", newSettings));
         Assert.Contains("InlineNew:", newException.Message);
+        Assert.Contains("Actual:\nactual", newException.Message);
+        Assert.DoesNotContain("Received:", newException.Message);
 
         // NotInline migration does not rewrite source or retire
         var notInlineSettings = Settings(temp);
@@ -559,36 +564,38 @@ public class AssertOnlyTests :
         Assert.False(FileLockKiller.Enabled);
     }
 
+    /// <summary>
+    /// The check reads the manifests the runs of the other target frameworks publish, and
+    /// AssertOnly writes nothing, so no run publishes one. It stands down rather than report the
+    /// snapshots of a test that only another framework has.
+    /// </summary>
     [Fact]
-    public void DanglingSnapshotsCheckSkipsManifestWriteUnderAssertOnly()
+    public async Task DanglingSnapshotsCheckStandsDownUnderAssertOnly()
     {
-        using var temp = new TempDirectory();
-        var assembly = typeof(AssertOnlyTests).Assembly;
-        var assertOnlyDirectory = Path.Combine(temp.Path, "AssertOnlyDangling");
-        var normalDirectory = Path.Combine(temp.Path, "NormalDangling");
-        var sharedDirectory = Path.Combine(temp.Path, "SharedDangling");
+        // A build server is the only place the check runs at all
+        BuildServerDetector.Detected = true;
+        Assert.True(DanglingSnapshotsCheck.Enabled);
 
-        // Control: without AssertOnly, manifest IS written
-        DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], normalDirectory, "net11.0");
-        Assert.True(File.Exists(DanglingManifest.PathFor(normalDirectory, "net11.0")));
-
-        // Seed a manifest written by another framework before enabling AssertOnly
-        DanglingManifest.Write(sharedDirectory, "net10.0", ["other.verified.txt"], ["other"]);
-
-        // Under AssertOnly, manifest write is skipped and no new directory is created
         VerifierSettings.AssertOnly();
-        var merged = DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], assertOnlyDirectory, "net11.0");
-        Assert.False(Directory.Exists(assertOnlyDirectory));
-        Assert.Equal(["a.verified.txt"], merged.Files);
-        Assert.Equal(["a"], merged.Prefixes);
+        Assert.False(DanglingSnapshotsCheck.Enabled);
 
-        // Existing manifests from other frameworks are still read and merged with this run's entries
-        var mergedWithOther = DanglingSnapshotsCheck.MergeWithOtherFrameworks(assembly, ["a.verified.txt"], ["a"], sharedDirectory, "net11.0");
-        Assert.False(File.Exists(DanglingManifest.PathFor(sharedDirectory, "net11.0")));
-        Assert.Contains("a.verified.txt", mergedWithOther.Files);
-        Assert.Contains("other.verified.txt", mergedWithOther.Files);
-        Assert.Contains("a", mergedWithOther.Prefixes);
-        Assert.Contains("other", mergedWithOther.Prefixes);
+        // A verification, so the test assembly is known and is not what Run returns early for
+        using var temp = new TempDirectory();
+        await File.WriteAllTextAsync(VerifiedPath(temp), "value");
+        await Verify("value", Settings(temp));
+        Assert.NotNull(VerifierSettings.AssemblyOrNull);
+        Assert.NotNull(VerifierSettings.DanglingDir);
+        Assert.NotNull(VerifierSettings.TargetFramework);
+
+        // The file time of a file that does not exist is a fixed value, so this holds either way
+        var manifest = DanglingManifest.PathFor(VerifierSettings.DanglingDir, VerifierSettings.TargetFramework);
+        var written = File.GetLastWriteTimeUtc(manifest);
+
+        // Performed, this would publish the manifest, then report every snapshot of this project
+        // that the run has not reached yet
+        DanglingSnapshotsCheck.Run();
+
+        Assert.Equal(written, File.GetLastWriteTimeUtc(manifest));
     }
 
     [Fact]

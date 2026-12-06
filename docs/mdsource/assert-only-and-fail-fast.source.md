@@ -11,8 +11,9 @@ In Assert-Only mode, Verify runs as a pure read-only assertion with zero disk or
  * Never invokes external diff tools, DiffEngineTray/DiffEngineViewer IPC, clipboard integration, test attachments, process lock killing, or review/accept callbacks (`OnFirstVerify`, `OnVerifyMismatch`, `OnDelete`). Lifecycle callbacks registered via `OnVerify(before, after)` still execute.
  * Overrides both global `VerifierSettings.AutoVerify` and per-test `VerifySettings.AutoVerify`.
  * Skips prefix uniqueness tracking (`PrefixUnique`) so the same verification can rerun repeatedly in-process without throwing.
+ * Skips the [dangling snapshot check](/docs/dangling-files.md). `DanglingSnapshots.Run()` performs no checks, since the check depends on a manifest under `obj/` that Assert-Only does not write. Dangling snapshots are reported only by a build server run that does not enable Assert-Only.
  * Missing snapshot directories fail cleanly as `New` without creating directories on disk.
- * Exception messages omit `Received:` file path entries since no `.received.*` files are written, while retaining normal `FileContent:` diffs unless `OmitContentFromException` or `FailFast` is also enabled.
+ * Exception messages contain no `Received:` entries since no `.received.*` files are written. Where the actual text is shown it is labelled `Actual:`, for an inline snapshot as for a file. Normal `FileContent:` diffs are retained unless `OmitContentFromException` or `FailFast` is also enabled.
 
 ### Enable Assert-Only
 
@@ -28,8 +29,10 @@ Or via the `Verify_AssertOnly` environment variable.
 In Fail-Fast mode, Verify short-circuits on the first mismatch or missing snapshot and throws a minimal exception:
 
  * Defers scanning for existing `.verified.*` files until all targets match, skipping that scan on failing tests while still catching stale `.verified.*` files when all targets pass. Without `AssertOnly`, stale `.received.*` files are still cleaned up when each verification starts, which enumerates the snapshot directory.
- * Stops multi-target verification immediately after the first target that is not equal, disposing any remaining unconsumed target streams cleanly. Targets that were not compared still count as in use, so a delete raised for one of them by an earlier run is withdrawn.
+ * Stops multi-target verification immediately after the first target that is not equal, disposing any remaining unconsumed target streams cleanly. A stream that fails to dispose does not replace the mismatch: its exception becomes the inner exception of the `VerifyException`.
+ * Targets that were not compared still count as in use, so a delete raised for one of them by an earlier run is withdrawn. Their `.received.*` files are not written again, so a diff tool that an earlier run left open for one of them is closed.
  * Skips `VerifyExceptionMessageBuilder` and `TextDiff` line-diff computation, throwing a concise `VerifyException` naming the failure kind (`New`, `NotEqual`, `Delete`, `InlineNew`, or `InlineNotEqual`) and the verified path (or inline `source:line`). Without `AssertOnly`, a second line names the `.received.*` file. When `AutoVerify` accepted part of the verification, the message names what is still failing.
+ * An inline snapshot that could not be handed to DiffEngineViewer is staged to disk instead. The lines after the summary then name the staged `Received:`, `Expected:` and `Patch:` files, followed by the hint to install the viewer.
  * When used without `AssertOnly`, the single failing target is still written and reported before throwing, and short-circuiting is bypassed if `AutoVerify` is configured so all targets can be accepted in a single run.
 
 ### Enable Fail-Fast

@@ -79,17 +79,11 @@ static class DanglingManifest
         string directory,
         IReadOnlyList<string> targetFrameworks,
         string targetFramework,
-        DateTime staleBefore,
-        IReadOnlyCollection<string>? currentFiles = null,
-        IReadOnlyCollection<string>? currentPrefixes = null)
+        DateTime staleBefore)
     {
-        HashSet<string> files = currentFiles is null ? [] : [..currentFiles];
-        HashSet<string> prefixes = currentPrefixes is null ? [] : [..currentPrefixes];
+        HashSet<string> files = [];
+        HashSet<string> prefixes = [];
         HashSet<string> frameworksRead = [with(StringComparer.OrdinalIgnoreCase)];
-        if (currentFiles is not null)
-        {
-            frameworksRead.Add(targetFramework);
-        }
 
         if (Directory.Exists(directory))
         {

@@ -18,9 +18,27 @@ public static class DanglingSnapshotsCheck
     /// </summary>
     internal static void TrackPrefix(string prefix) => trackedPrefixes?.Add(prefix);
 
+    /// <summary>
+    /// Only on a build server, and not under AssertOnly.
+    /// <para>
+    /// Locally there is no telling a full run from a filtered one, and every snapshot of a test
+    /// that was not run would be reported.
+    /// </para>
+    /// <para>
+    /// AssertOnly writes nothing, the manifest included, so no run publishes what it tracked for
+    /// the runs of the other target frameworks to read. A multi targeted project could then never
+    /// tell the snapshots of a test that only another framework has from those of a deleted one,
+    /// and would report them. The check stands down instead: a build server run without
+    /// AssertOnly performs it in full.
+    /// </para>
+    /// </summary>
+    internal static bool Enabled =>
+        BuildServerDetector.Detected &&
+        !VerifierSettings.AssertOnlyEnabled;
+
     public static void Run()
     {
-        if (!BuildServerDetector.Detected)
+        if (!Enabled)
         {
             return;
         }
@@ -46,21 +64,12 @@ public static class DanglingSnapshotsCheck
     /// tracked. When every framework is accounted for, the union is the complete set of verified
     /// files the project owns, and a file outside it is dangling whatever its name says.
     /// </summary>
-    static DanglingManifest.Merged MergeWithOtherFrameworks(Assembly assembly) =>
-        MergeWithOtherFrameworks(
-            assembly,
-            trackedVerifiedFiles!,
-            trackedPrefixes!,
-            VerifierSettings.DanglingDir,
-            VerifierSettings.TargetFramework);
-
-    internal static DanglingManifest.Merged MergeWithOtherFrameworks(
-        Assembly assembly,
-        IReadOnlyCollection<string> files,
-        IReadOnlyCollection<string> prefixes,
-        string? directory,
-        string? targetFramework)
+    static DanglingManifest.Merged MergeWithOtherFrameworks(Assembly assembly)
     {
+        var files = trackedVerifiedFiles!;
+        var prefixes = trackedPrefixes!;
+        var directory = VerifierSettings.DanglingDir;
+        var targetFramework = VerifierSettings.TargetFramework;
         if (directory is null ||
             targetFramework is null)
         {
@@ -71,19 +80,6 @@ public static class DanglingSnapshotsCheck
 
         try
         {
-            if (VerifierSettings.AssertOnlyEnabled)
-            {
-                // Skip writing a manifest in AssertOnly mode, but still read manifests written
-                // by other frameworks and merge this run's tracked files and prefixes in memory.
-                return DanglingManifest.Read(
-                    directory,
-                    VerifierSettings.TargetFrameworks,
-                    targetFramework,
-                    AssemblyWriteTime(assembly),
-                    files,
-                    prefixes);
-            }
-
             DanglingManifest.Write(directory, targetFramework, files, prefixes);
             return DanglingManifest.Read(
                 directory,

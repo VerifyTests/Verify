@@ -21,6 +21,43 @@ public class FileNestingTests
                 // a snapshot copied to the intermediate directory is not part of the project
                 "obj/Debug/net10.0/Tests.Simple.verified.txt"));
 
+    // A snapshot whose extension the build acts on is taken out of the build and left as None
+    [Fact]
+    public async Task CSharpProjectWithBuildSnapshots() =>
+        await Verify(
+            await Evaluate(
+                CSharp("Microsoft.NET.Sdk"),
+                "Tests.cs",
+                // would be compiled
+                "Tests.Generated.verified.cs",
+                "Tests.Generated.received.cs",
+                // would be embedded
+                "Tests.Resources.verified.resx",
+                // a source file that is not a snapshot is still compiled
+                "Other.cs"));
+
+    [Fact]
+    public async Task CSharpProjectWithSnapshotExclusionDisabled() =>
+        await Verify(
+            await Evaluate(
+                CSharp(
+                    "Microsoft.NET.Sdk",
+                    properties: "<DisableVerifySnapshotExclusion>true</DisableVerifySnapshotExclusion>"),
+                "Tests.cs",
+                "Tests.Generated.verified.cs",
+                "Tests.Resources.verified.resx"));
+
+    // Razor and cshtml snapshots would be compiled as components and views
+    [Fact]
+    public async Task RazorProjectWithRazorSnapshots() =>
+        await Verify(
+            await Evaluate(
+                CSharp("Microsoft.NET.Sdk.Razor"),
+                "GeneratorTests.cs",
+                "GeneratorTests.Component.verified.razor",
+                "GeneratorTests.View.verified.cshtml",
+                "Component.razor"));
+
     [Fact]
     public async Task RazorProject() =>
         await Verify(
@@ -196,7 +233,7 @@ public class FileNestingTests
         using var document = JsonDocument.Parse(json);
         var items = document.RootElement.GetProperty("Items");
         var builder = new StringBuilder();
-        string[] types = ["None", "Content"];
+        string[] types = ["None", "Content", "Compile", "EmbeddedResource"];
         foreach (var type in types)
         {
             builder.AppendLine(type);
@@ -210,7 +247,7 @@ public class FileNestingTests
 
             foreach (var snapshot in snapshots)
             {
-                builder.AppendLine($"  {snapshot.Key}: {Parent(snapshot)}");
+                builder.AppendLine($"  {snapshot.Key}: {Parent(snapshot)}{Copy(snapshot)}");
             }
         }
 
@@ -220,7 +257,7 @@ public class FileNestingTests
     // The SDK globs a snapshot into None and Verify only updates that item, so a file listed twice
     // means an item was added on top of the glob. That is what the SDK rejects once the None items
     // are copied into Content, so it is reported rather than merged.
-    static string Parent(IGrouping<string, (string Identity, string? Parent)> snapshot)
+    static string Parent(IGrouping<string, Snapshot> snapshot)
     {
         var items = snapshot.ToList();
         if (items.Count > 1)
@@ -231,7 +268,25 @@ public class FileNestingTests
         return items[0].Parent ?? "not nested";
     }
 
-    static List<IGrouping<string, (string Identity, string? Parent)>> Snapshots(JsonElement items, string type)
+    // A snapshot copied to the output or publish directory ships with the build
+    static string Copy(IGrouping<string, Snapshot> snapshot)
+    {
+        var item = snapshot.First();
+        var builder = new StringBuilder();
+        if (!string.IsNullOrEmpty(item.CopyToOutput))
+        {
+            builder.Append($" (output: {item.CopyToOutput})");
+        }
+
+        if (!string.IsNullOrEmpty(item.CopyToPublish))
+        {
+            builder.Append($" (publish: {item.CopyToPublish})");
+        }
+
+        return builder.ToString();
+    }
+
+    static List<IGrouping<string, Snapshot>> Snapshots(JsonElement items, string type)
     {
         if (!items.TryGetProperty(type, out var ofType))
         {
@@ -240,16 +295,30 @@ public class FileNestingTests
 
         return ofType
             .EnumerateArray()
-            .Select(_ => (
+            .Select(_ => new Snapshot(
                 // MSBuild uses the platform separator, and these paths are part of the snapshot
                 Identity: _.GetProperty("Identity").GetString()!.Replace('\\', '/'),
-                Parent: _.TryGetProperty("DependentUpon", out var parent) ? parent.GetString() : null))
+                Parent: Metadata(_, "DependentUpon"),
+                CopyToOutput: Metadata(_, "CopyToOutputDirectory"),
+                CopyToPublish: Metadata(_, "CopyToPublishDirectory")))
             .Where(_ => _.Identity.Contains(".verified.") ||
                         _.Identity.Contains(".received."))
             .GroupBy(_ => _.Identity)
             .OrderBy(_ => _.Key, StringComparer.Ordinal)
             .ToList();
     }
+
+    static string? Metadata(JsonElement item, string name)
+    {
+        if (item.TryGetProperty(name, out var value))
+        {
+            return value.GetString();
+        }
+
+        return null;
+    }
+
+    record Snapshot(string Identity, string? Parent, string? CopyToOutput, string? CopyToPublish);
 
     static async Task<string> RunMsBuild(string projectPath)
     {
@@ -271,6 +340,8 @@ public class FileNestingTests
         arguments.Add("-t:CheckForDuplicateItems");
         arguments.Add("-getItem:None");
         arguments.Add("-getItem:Content");
+        arguments.Add("-getItem:Compile");
+        arguments.Add("-getItem:EmbeddedResource");
         arguments.Add("-nologo");
 
         using var process = Process.Start(startInfo)!;

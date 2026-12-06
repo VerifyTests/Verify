@@ -1,0 +1,9 @@
+﻿None
+  GeneratorTests.Component.verified.razor: GeneratorTests.cs
+  GeneratorTests.View.verified.cshtml: GeneratorTests.cs
+Content
+  none
+Compile
+  none
+EmbeddedResource
+  none

@@ -4,3 +4,7 @@
   Tests.Simple.verified.txt: Tests.cs
 Content
   none
+Compile
+  none
+EmbeddedResource
+  none

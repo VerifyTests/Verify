@@ -1,0 +1,10 @@
+﻿None
+  Tests.Generated.received.cs: Tests.cs
+  Tests.Generated.verified.cs: Tests.cs
+  Tests.Resources.verified.resx: Tests.cs
+Content
+  none
+Compile
+  none
+EmbeddedResource
+  none

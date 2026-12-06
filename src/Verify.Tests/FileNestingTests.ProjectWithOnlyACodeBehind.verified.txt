@@ -3,3 +3,7 @@
   CodeBehindTests.Component.verified.txt: CodeBehindTests.razor.cs
 Content
   none
+Compile
+  none
+EmbeddedResource
+  none

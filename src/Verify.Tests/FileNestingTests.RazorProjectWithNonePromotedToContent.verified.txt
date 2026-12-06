@@ -1,5 +1,9 @@
 ﻿None
   ComponentTests.Simple.verified.html: ComponentTests.razor.cs
-Content
-  ComponentTests.Simple.verified.html: ComponentTests.razor.cs
   ComponentTests.Simple.verified.json: ComponentTests.razor.cs
+Content
+  none
+Compile
+  none
+EmbeddedResource
+  none

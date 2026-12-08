@@ -8,8 +8,8 @@ public class AotCompatibilityTests
         using var directory = new TempDirectory();
         var tempDir = directory.Path;
 
-        var verifyProjectPath = Path.Combine(ProjectFiles.SolutionDirectory, "Verify", "Verify.csproj");
-        var verifyPropsPath = Path.Combine(ProjectFiles.SolutionDirectory, "Verify", "buildTransitive", "Verify.props");
+        var verifyProjectPath = ProjectFiles.SolutionDirectory + "Verify" + "Verify.csproj";
+        var verifyPropsPath = ProjectFiles.SolutionDirectory + "Verify" + "buildTransitive" + "Verify.props";
 
         var csprojContent = $"""
                              <Project Sdk="Microsoft.NET.Sdk">

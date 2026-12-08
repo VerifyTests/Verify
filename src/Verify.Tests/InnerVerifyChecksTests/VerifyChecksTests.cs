@@ -80,5 +80,5 @@ public class VerifyChecksTests
         Verify(InnerVerifyChecks.BuildIndentSectionHeader(["txt", "md"]));
 
     static string GetDirectory(string suffix) =>
-        Path.Combine(ProjectFiles.ProjectDirectory, "InnerVerifyChecksTests", suffix);
+        ProjectFiles.ProjectDirectory + "InnerVerifyChecksTests" + suffix;
 }

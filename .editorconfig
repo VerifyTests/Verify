@@ -274,6 +274,7 @@ resharper_merge_into_pattern_highlighting = error
 resharper_method_has_async_overload_highlighting = warning
 # because stop rider giving errors before source generators have run
 resharper_partial_type_with_single_part_highlighting = warning
+resharper_redundant_argument_default_value_highlighting = error
 resharper_redundant_base_qualifier_highlighting = warning
 resharper_redundant_cast_highlighting = error
 resharper_redundant_empty_object_creation_argument_list_highlighting = error

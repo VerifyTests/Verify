@@ -351,9 +351,9 @@ public class SolutionDiscoveryTests
     static string CreateMinimalCsprojContent(bool referenceVerify = true)
     {
         // Get the path to Verify.csproj and Verify.props relative to test project
-        var verifyProjectPath = Path.Combine(ProjectFiles.SolutionDirectory, "Verify", "Verify.csproj");
+        var verifyProjectPath = ProjectFiles.SolutionDirectory + "Verify" + "Verify.csproj";
 
-        var verifyPropsPath = Path.Combine(ProjectFiles.SolutionDirectory, "Verify", "buildTransitive", "Verify.props");
+        var verifyPropsPath = ProjectFiles.SolutionDirectory + "Verify" + "buildTransitive" + "Verify.props";
 
         var reference = referenceVerify
             ? $"""

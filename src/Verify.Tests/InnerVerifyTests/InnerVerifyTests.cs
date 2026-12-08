@@ -6,8 +6,8 @@ public class InnerVerifyTests
 
     static InnerVerifyTests()
     {
-        targetDirectory = Path.Combine(ProjectFiles.ProjectDirectory, "InnerVerifyTests");
-        filePath = Path.Combine(targetDirectory, "sample.txt");
+        targetDirectory = ProjectFiles.ProjectDirectory + ProjectFiles.InnerVerifyTests;
+        filePath = ProjectFiles.ProjectDirectory + ProjectFiles.InnerVerifyTests.sample_txt;
         splitFilePath = Path.Combine(targetDirectory, "sample.innersplit");
     }
 

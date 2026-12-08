@@ -92,7 +92,7 @@ public class StreamTests
 
     [Fact]
     public Task VerifyBytes() =>
-        Verify(File.ReadAllBytes(ProjectFiles.sample_jpg), "jpg");
+        Verify(ProjectFiles.sample_jpg.ReadAllBytes(), "jpg");
 
     [Fact]
     public async Task EmptyBinary()
@@ -112,6 +112,9 @@ public class StreamTests
                 }
             });
 
+    // The docs snippets below show plain System.IO calls, not the ProjectFiles API
+#pragma warning disable PROJFILES009
+
     #region StreamWithExtension
 
     [Fact]
@@ -130,6 +133,8 @@ public class StreamTests
         Verify(File.OpenRead("sample.txt"));
 
     #endregion
+
+#pragma warning restore PROJFILES009
 
     [Fact]
     public Task FileStreamTask() =>

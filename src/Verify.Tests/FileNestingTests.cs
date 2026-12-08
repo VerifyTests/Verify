@@ -213,7 +213,7 @@ public class FileNestingTests
 
     static string Import(string file)
     {
-        var full = Path.Combine(ProjectFiles.SolutionDirectory, "Verify", "buildTransitive", file);
+        var full = ProjectFiles.SolutionDirectory + "Verify" + "buildTransitive" + file;
         return $"""
                 <Project>
                   <Import Project="{full}" />

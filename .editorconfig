@@ -12,6 +12,16 @@ charset = utf-8
 # Convention (not tool-enforced): line comments go on their own line directly above the code they
 # describe, never trailing at the end of a code line.
 
+# Verify.Playwright
+dotnet_diagnostic.VPW001.severity = error
+
+# ProjectFiles
+dotnet_diagnostic.PROJFILES006.severity = error
+dotnet_diagnostic.PROJFILES007.severity = error
+dotnet_diagnostic.PROJFILES008.severity = error
+dotnet_diagnostic.PROJFILES009.severity = error
+dotnet_diagnostic.PROJFILES010.severity = error
+
 # Redundant accessor body
 resharper_redundant_accessor_body_highlighting = error
 

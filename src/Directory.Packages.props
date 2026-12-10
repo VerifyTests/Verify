@@ -34,6 +34,8 @@
     <PackageVersion Include="SponsorCheck" Version="0.29.0" GitHubSponsorsAccount="VerifyTests" GitHubSponsorsYearlyPrices="60;240;360;1200" SponsorOwner="Verify" CheckTransitiveReferences="true" SponsorLandingUrl="https://github.com/VerifyTests/Verify/blob/main/docs/maintenance-fee.md" />
     <PackageVersion Include="System.Drawing.Common" Version="11.0.1" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
+    <!-- TUnit -> Microsoft.Testing.Extensions.CodeCoverage 18.12.0 pulls System.Text.Json 10.0.10 (GHSA-jhxf-6qff-p2jg). Scoped to test projects so shipped packages keep System.ValueTuple 4.5.0 -->
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" Condition="$(MSBuildProjectName.StartsWith('Verify.TUnit.')) And $(MSBuildProjectName.EndsWith('Tests'))" />
     <!-- keep at 4.5.0 -->
     <PackageVersion Include="System.ValueTuple" Version="4.5.0" Pinned="true" />
     <PackageVersion Include="TextCopy" Version="6.2.1" />

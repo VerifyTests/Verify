@@ -12,7 +12,7 @@
     <PackageVersion Include="Fixie" Version="4.2.0" />
     <PackageVersion Include="Fixie.TestAdapter" Version="4.2.0" />
     <PackageVersion Include="FSharp.Core" Version="11.0.102" />
-    <PackageVersion Include="MarkdownSnippets.MsBuild" Version="30.0.1" />
+    <PackageVersion Include="MarkdownSnippets.MsBuild" Version="31.0.0" />
     <!-- Only pinned for .NET Framework, where Verify references it. On modern TFMs 11.0.0 warns below net10.0 (#2020), so the version a dependency asks for flows through instead. -->
     <PackageVersion Include="Microsoft.Bcl.AsyncInterfaces" Version="11.0.1" Condition="'$(TargetFrameworkIdentifier)' == '.NETFramework'" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" Pinned="true" />
@@ -35,14 +35,14 @@
     <PackageVersion Include="System.Drawing.Common" Version="11.0.1" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
     <!-- TUnit -> Microsoft.Testing.Extensions.CodeCoverage 18.12.0 pulls System.Text.Json 10.0.10 (GHSA-jhxf-6qff-p2jg). Scoped to test projects so shipped packages keep System.ValueTuple 4.5.0 -->
-    <PackageVersion Include="System.Text.Json" Version="10.0.16" Condition="($(MSBuildProjectName.StartsWith('Verify.TUnit.')) And $(MSBuildProjectName.EndsWith('Tests'))) Or $(MSBuildProjectName) == 'DanglingSnapshotsTUnitUsage'" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" Condition="($(MSBuildProjectName.StartsWith('Verify.TUnit.')) And $(MSBuildProjectName.EndsWith('Tests'))) Or $(MSBuildProjectName) == 'DanglingSnapshotsTUnitUsage'" />
     <!-- keep at 4.5.0 -->
     <PackageVersion Include="System.ValueTuple" Version="4.5.0" Pinned="true" />
     <PackageVersion Include="TextCopy" Version="6.2.1" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
-    <PackageVersion Include="TUnit" Version="1.91.0" />
-    <PackageVersion Include="TUnit.Core" Version="1.91.0" />
+    <PackageVersion Include="TUnit" Version="1.92.1" />
+    <PackageVersion Include="TUnit.Core" Version="1.92.1" />
     <PackageVersion Include="YoloDev.Expecto.TestSdk" Version="0.16.1" />
   </ItemGroup>
 </Project>

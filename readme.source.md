@@ -279,6 +279,8 @@ include: text-file-settings
 
 The above conventions can be checked by calling `VerifyChecks.Run()` in a test
 
+The EditorConfig settings are checked in the solution directory's `.editorconfig`. Where that file has no Verify section and is not marked `root = true`, the settings can come from the `.editorconfig` files in the directories above it, as editors read them: the nearest one with a Verify section is checked.
+
 
 #### MSTest
 

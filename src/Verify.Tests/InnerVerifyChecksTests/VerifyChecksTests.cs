@@ -67,6 +67,26 @@ public class VerifyChecksTests
             GetDirectory("MissingIndent"),
             ["html", "txt"]));
 
+    // The solution directory's .editorconfig has no Verify section and is not marked root, so the parent's applies.
+    [Fact]
+    public Task InheritedEditorConfig() =>
+        InnerVerifyChecks.CheckEditorConfig(
+            Path.Combine(GetDirectory("Inherited"), "Solution"),
+            ["html", "txt"]);
+
+    [Fact]
+    public Task InheritedPartialEditorConfig() =>
+        ThrowsTask(() => InnerVerifyChecks.CheckEditorConfig(
+            Path.Combine(GetDirectory("Inherited"), "Solution"),
+            ["html", "txt", "xml"]));
+
+    // The solution directory's .editorconfig is marked root, so the parent's Verify section does not apply.
+    [Fact]
+    public Task RootEditorConfigStopsTheSearch() =>
+        ThrowsTask(() => InnerVerifyChecks.CheckEditorConfig(
+            Path.Combine(GetDirectory("RootStops"), "Solution"),
+            ["html", "txt"]));
+
     [Fact]
     public Task BuildIndentSectionHeader_SingleExtension() =>
         Verify(InnerVerifyChecks.BuildIndentSectionHeader(["html", "txt"]));

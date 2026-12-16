@@ -85,18 +85,18 @@ public static class InnerVerifyChecks
             return;
         }
 
-        var lines = await File.ReadAllLinesAsync(path);
+        var (configPath, lines) = await FindVerifyEditorConfig(path);
 
         if (HasAllExtensions(extensions, lines))
         {
-            CheckEditorConfigIndent(path, lines, extensions);
+            CheckEditorConfigIndent(configPath, lines, extensions);
             return;
         }
 
         throw new VerifyCheckException(
             $"""
              Expected .editorconfig to contain settings for Verify for all text files
-             Path: {GetPath(path)}
+             Path: {GetPath(configPath)}
              Recommended settings:
 
              # Verify
@@ -109,6 +109,79 @@ public static class InnerVerifyChecks
              tab_width = unset
              trim_trailing_whitespace = false
              """);
+    }
+
+    // .editorconfig files cascade: one not marked `root = true` takes what it does not set from those in the
+    // directories above it. So a file with no Verify section defers to its parents, and the nearest file with
+    // one is what the snapshots get. With none, the settings belong in the solution directory's file.
+    static async Task<(string Path, string[] Lines)> FindVerifyEditorConfig(string path)
+    {
+        var lines = await File.ReadAllLinesAsync(path);
+        var candidatePath = path;
+        var candidateLines = lines;
+        while (!HasVerifySection(candidateLines) &&
+               !IsRootEditorConfig(candidateLines) &&
+               FindParentEditorConfig(candidatePath) is { } parent)
+        {
+            candidatePath = parent;
+            candidateLines = await File.ReadAllLinesAsync(parent);
+        }
+
+        if (HasVerifySection(candidateLines))
+        {
+            return (candidatePath, candidateLines);
+        }
+
+        return (path, lines);
+    }
+
+    static string? FindParentEditorConfig(string path)
+    {
+        var directory = new FileInfo(path).Directory?.Parent;
+        while (directory != null)
+        {
+            var candidate = Path.Combine(directory.FullName, ".editorconfig");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+
+            directory = directory.Parent;
+        }
+
+        return null;
+    }
+
+    static bool HasVerifySection(string[] lines) =>
+        lines.Any(_ => _.StartsWith("[*.{received,verified}.", StringComparison.Ordinal));
+
+    // `root` is a preamble property: it counts only before the first section.
+    static bool IsRootEditorConfig(string[] lines)
+    {
+        foreach (var line in lines)
+        {
+            var span = line.AsSpan().Trim();
+            if (span.StartsWith('['))
+            {
+                return false;
+            }
+
+            var index = span.IndexOf('=');
+            if (index < 0 ||
+                span.StartsWith('#') ||
+                span.StartsWith(';'))
+            {
+                continue;
+            }
+
+            if (span[..index].Trim().Equals("root", StringComparison.OrdinalIgnoreCase) &&
+                span[(index + 1)..].Trim().Equals("true", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     static string[] indentExtensionsList = ["json", "xml", "html", "htm", "yaml", "svg"];

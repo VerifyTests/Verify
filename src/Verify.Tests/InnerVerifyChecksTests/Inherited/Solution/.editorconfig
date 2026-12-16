@@ -1,0 +1,4 @@
+# Not the top-most EditorConfig file: the Verify settings come from the parent directory's
+
+[*.cs]
+indent_size = 4

@@ -1,0 +1,5 @@
+root = true
+# top-most EditorConfig file: the parent directory's settings do not apply
+
+[*.cs]
+indent_size = 4

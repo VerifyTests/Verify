@@ -43,12 +43,14 @@ public class ConverterSnippets
     [Fact(Skip = "flakey")]
     public async Task Type()
     {
+#pragma warning disable PROJFILES009
         #region FileConverterTypeVerify
 
         using var stream = File.OpenRead("sample.tif");
         await Verify(Image.FromStream(stream));
 
         #endregion
+#pragma warning restore PROJFILES009
     }
 
     [ModuleInitializer]

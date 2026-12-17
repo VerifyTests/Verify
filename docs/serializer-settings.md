@@ -195,6 +195,33 @@ public Task AddExtraSettingsFluent() =>
 [JsonTextWriter.QuoteName](https://www.newtonsoft.com/json/help/html/P_Newtonsoft_Json_JsonTextWriter_QuoteName.htm) is set to false. The reason for this is that it makes approval files cleaner and easier to read and visualize/understand differences.
 
 
+## Trailing space after an empty value
+
+Each member is written as its name, a colon, a space, then the value. Strings are written without quotes, so an empty string writes no text, and neither does a value that a scrubber reduces to nothing. The space is still written, so when such a member is the last in its object, its line ends in a space: `Notes: ` followed by the closing `}`.
+
+Argon's `OmitTrailingIndentSpace` setting (Argon 0.41.0 and later) leaves that space off, so the line ends at the colon. A member followed by another keeps its space, so `Notes: ,` is unchanged. The setting is off by default, so existing snapshots are not affected unless it is turned on.
+
+It is set through [the Argon settings](#changing-argon-settings), once, in a module initializer:
+
+<!-- snippet: OmitTrailingIndentSpace -->
+<a id='snippet-OmitTrailingIndentSpace'></a>
+```cs
+public static class ModuleInitializer
+{
+    [ModuleInitializer]
+    public static void Init() =>
+        VerifierSettings.AddExtraSettings(
+            _ => _.OmitTrailingIndentSpace = true);
+}
+```
+<sup><a href='/src/ModuleInitDocs/OmitTrailingIndentSpace.cs#L3-L13' title='Snippet source file'>snippet source</a> | <a href='#snippet-OmitTrailingIndentSpace' title='Start of snippet'>anchor</a></sup>
+<!-- endSnippet -->
+
+Turning it on changes every existing snapshot that has such a line, file and inline alike, so those snapshots need to be accepted again, once.
+
+It is recommended for projects that use [inline snapshots](inline-snapshots.md), since a line ending in a space is what an editor that trims trailing whitespace breaks. See [Trailing whitespace](inline-snapshots.md#trailing-whitespace).
+
+
 ## Empty collections are ignored
 
 By default empty collections are ignored during verification.

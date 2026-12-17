@@ -271,6 +271,24 @@ Two consequences. Content ending in a newline is written as a blank line before 
 Two further differences need nothing from the reader. F# does not implement `CallerArgumentExpression` (it warns FS0202), so a patch is anchored by the previous snapshot's value and by `CallerMemberName` rather than by the literal's source text. And `Snapshot` returns the `SettingsTask`, so an accepted snapshot is written in front of the `ToTask()` an F# test ends its chain with.
 
 
+## Trailing whitespace
+
+Many editors and IDEs trim trailing whitespace when a file is saved, either from their own settings or from `trim_trailing_whitespace = true` in `.editorconfig`. An inline snapshot is a string literal in a source file, so where the editor trims inside the literal, a snapshot line that ended in whitespace loses it. The literal then no longer matches what Verify produces, and the test fails on its next run with no change to the code under test.
+
+The usual cause is Verify's own output. A member whose value writes no text, such as an empty string, is written as its name, a colon and a space, so when it is the last member of its object the line ends in that space. Turning on [OmitTrailingIndentSpace](serializer-settings.md#trailing-space-after-an-empty-value) removes it:
+
+snippet: OmitTrailingIndentSpace
+
+That covers only the space Verify adds after a member name. Whitespace at the end of the content itself, such as a string value ending in a space or a text target with trailing spaces, is still trimmed. For those, either [scrub](scrubbers.md) the trailing whitespace from the result, or turn trimming off for the test files in `.editorconfig`:
+
+```ini
+[*Tests.cs]
+trim_trailing_whitespace = false
+```
+
+File snapshots do not have this problem when the [recommended EditorConfig settings](/readme.md#editorconfig-settings) are in place, since those turn trimming off for `.verified.` and `.received.` files.
+
+
 ## Moving between file and inline snapshots
 
 Both directions are handled without any manual file editing.

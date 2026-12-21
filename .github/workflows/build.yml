@@ -126,7 +126,13 @@ jobs:
           retention-days: 30
 
   # Trusted publishing: no stored API key. nuget.org validates GitHub's OIDC token against the
-  # policy naming this repository and this workflow file, and returns a key good for an hour.
+  # policy naming this repository, this workflow file and the nuget environment, and returns a
+  # key good for an hour.
+  #
+  # Only a tag on the default branch publishes. Two repository settings, which no workflow can set,
+  # do most of that: the nuget environment accepts deployments from tags only (Settings >
+  # Environments), and a tag ruleset lets only repository admins create, move or delete tags
+  # (Settings > Rules > Rulesets).
   publish:
     needs: build
     environment: nuget
@@ -137,6 +143,19 @@ jobs:
       contents: read
       id-token: write
     steps:
+      # Compared with the default branch, a commit on it is identical or behind. Ahead or diverged
+      # means the tag was put on a commit only some other branch has.
+      - name: Check the tag is on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$DEFAULT_BRANCH...$GITHUB_SHA" --jq .status)
+          if [ "$status" != identical ] && [ "$status" != behind ]; then
+            echo "::error::Tag $GITHUB_REF_NAME is on $GITHUB_SHA, which is not on $DEFAULT_BRANCH (compare status: $status)."
+            exit 1
+          fi
+
       - name: Download packages
         uses: actions/download-artifact@v8
         with:

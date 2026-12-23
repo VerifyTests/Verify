@@ -38,7 +38,7 @@
     <PackageVersion Include="System.Text.Json" Version="11.0.1" Condition="($(MSBuildProjectName.StartsWith('Verify.TUnit.')) And $(MSBuildProjectName.EndsWith('Tests'))) Or $(MSBuildProjectName) == 'DanglingSnapshotsTUnitUsage'" />
     <!-- keep at 4.5.0 -->
     <PackageVersion Include="System.ValueTuple" Version="4.5.0" Pinned="true" />
-    <PackageVersion Include="TextCopy" Version="7.0.0" />
+    <PackageVersion Include="TextCopy" Version="8.0.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
     <PackageVersion Include="TUnit" Version="1.95.10" />

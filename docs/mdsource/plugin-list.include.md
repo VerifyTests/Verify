@@ -15,6 +15,7 @@
 * [Verify.Diagnostics](https://github.com/VerifyTests/Verify.Diagnostics): Verification of [System.Diagnostics.Activity](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.activity) types.
 * [Verify.OpenTelemetry](https://github.com/VerifyTests/Verify.OpenTelemetry): Verification of [OpenTelemetry](https://www.nuget.org/packages/OpenTelemetry) types.
 * [Verify.DocNet](https://github.com/VerifyTests/Verify.DocNet): Verification of pdfs via [DocNet](https://github.com/GowenGit/docnet).
+* [Verify.DocumentFormatOpenXml](https://github.com/VerifyTests/Verify.DocumentFormatOpenXml): Verification of Excel documents via  [OpenXML](https://github.com/dotnet/Open-XML-SDK/).
 * [Verify.EmailPreviewServices](https://github.com/VerifyTests/Verify.EmailPreviewServices): Verification of html emails via [EmailPreviewServices](https://emailpreviewservices.com).
 * [Verify.EntityFramework](https://github.com/VerifyTests/Verify.EntityFramework): Verification of EntityFramework bits.
 * [Verify.FakeItEasy](https://github.com/VerifyTests/Verify.FakeItEasy): Verification of [FakeItEasy](https://fakeiteasy.github.io/) bits.
@@ -41,7 +42,6 @@
 * [Verify.NSubstitute](https://github.com/VerifyTests/Verify.NSubstitute): Support for [NSubstitute](https://nsubstitute.github.io/) types.
 * [Verify.Nupkg](https://github.com/MattKotsenas/Verify.Nupkg/): Verification of [NuGet .nupkg](https://learn.microsoft.com/en-us/nuget/what-is-nuget) files.
 * [Verify.OfficeIMO](https://github.com/VerifyTests/Verify.OfficeIMO): Verification of Word, Excel, PowerPoint, Visio, PDF, OpenDocument, RTF, EPUB, email and other documents via [OfficeIMO](https://github.com/EvotecIT/OfficeIMO).
-* [Verify.OpenXml](https://github.com/VerifyTests/Verify.OpenXml/): Verification of Excel documents via  [OpenXML](https://github.com/dotnet/Open-XML-SDK/).
 * [Verify.Pandoc](https://github.com/VerifyTests/Verify.Pandoc): Verification of documents via [PandocNet](https://github.com/SimonCropp/PandocNet).
 * [Verify.PdfPig](https://github.com/VerifyTests/Verify.PdfPig): Verification of pdfs via [PdfPig](https://github.com/UglyToad/PdfPig).
 * [Verify.ParametersHashing](https://github.com/VerifyTests/Verify.ParametersHashing): Extends Verify to allow hashing of parameters to mitigate long file names.

@@ -10,6 +10,26 @@
         await Verify("thetext", settings);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EmptyOrMissingVerifiedIsNew(bool emptyVerifiedExists)
+    {
+        using var temp = new TempDirectory();
+        var received = temp.BuildPath("sample.received.txt");
+        var verified = temp.BuildPath("sample.verified.txt");
+        if (emptyVerifiedExists)
+        {
+            File.WriteAllBytes(verified, []);
+        }
+
+        var result = await VerifyTests.Comparer.Text(new("txt", received, verified), new("TheText"), new());
+
+        Assert.Equal(Equality.New, result.Equality);
+        Assert.False(File.Exists(verified));
+        Assert.Equal("TheText", File.ReadAllText(received));
+    }
+
 #if NET9_0
     [Fact]
     public async Task Instance_with_message()

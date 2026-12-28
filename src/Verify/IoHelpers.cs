@@ -32,15 +32,6 @@ static class IoHelpers
         }
     }
 
-    public static void DeleteFileIfEmpty(string path)
-    {
-        var info = new FileInfo(path);
-        if (info is {Exists: true, Length: 0})
-        {
-            info.Delete();
-        }
-    }
-
     public static void DeleteFiles(string directory, string pattern)
     {
         if (!Directory.Exists(directory))

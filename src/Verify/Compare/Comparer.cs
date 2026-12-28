@@ -4,23 +4,22 @@ static class Comparer
 {
     public static async Task<EqualityResult> Text(FilePair filePair, StringBuilder received, VerifySettings settings, bool bypassComparer = false)
     {
-        if (VerifierSettings.AssertOnlyEnabled)
+        // FileInfo caches what it reads, so Exists and Length are a single file system lookup
+        var info = new FileInfo(filePair.VerifiedPath);
+        if (!info.Exists ||
+            info.Length == 0)
         {
-            var info = new FileInfo(filePair.VerifiedPath);
-            if (!info.Exists ||
-                info.Length == 0)
+            if (!VerifierSettings.AssertOnlyEnabled)
             {
-                return new(Equality.New, null, received, null);
-            }
-        }
-        else
-        {
-            IoHelpers.DeleteFileIfEmpty(filePair.VerifiedPath);
-            if (!File.Exists(filePair.VerifiedPath))
-            {
+                if (info.Exists)
+                {
+                    info.Delete();
+                }
+
                 IoHelpers.WriteText(filePair.ReceivedPath, received);
-                return new(Equality.New, null, received, null);
             }
+
+            return new(Equality.New, null, received, null);
         }
 
         // Read with the configured encoding so a BOM-less non-UTF8 UseEncoding

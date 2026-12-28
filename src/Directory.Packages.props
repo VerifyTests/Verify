@@ -24,8 +24,8 @@
     <PackageVersion Include="MSTest.TestAdapter" Version="4.5.3" />
     <PackageVersion Include="MSTest.TestFramework" Version="4.5.3" />
     <PackageVersion Include="NUnit3TestAdapter" Version="6.4.0" />
-    <PackageVersion Include="Polyfill" Version="12.1.0" />
-    <PackageVersion Include="ProjectDefaults" Version="1.0.195" />
+    <PackageVersion Include="Polyfill" Version="12.2.0" />
+    <PackageVersion Include="ProjectDefaults" Version="1.0.196" />
     <PackageVersion Include="ProjectFiles" Version="1.8.2" />
     <PackageVersion Include="PublicApiGenerator" Version="11.5.4" />
     <PackageVersion Include="Sbom" Version="1.0.0" />

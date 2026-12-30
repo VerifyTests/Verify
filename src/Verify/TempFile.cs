@@ -9,7 +9,7 @@ namespace VerifyTests;
 /// <remarks>
 /// <para>
 /// This class is designed for use in tests where temporary file storage is needed.
-/// Each instance creates a unique file under a common root location.
+/// Each instance has a unique file path under a common root location.
 /// </para>
 /// <para>
 /// On first use (static initialization), the class performs automatic cleanup of any
@@ -110,12 +110,13 @@ public class TempFile :
     /// The extension should include the leading dot.
     /// </param>
     /// <remarks>
-    /// Each instance creates a unique file under <see cref="RootDirectory"/>
+    /// Each instance has a unique path under <see cref="RootDirectory"/>
     /// using <see cref="Path.GetRandomFileName"/> to generate a random name.
-    /// The file is created immediately upon construction as an empty file.
+    /// The file is not created. To also create it, use <see cref="Create"/>,
+    /// <see cref="CreateText"/>, or <see cref="CreateBinary"/>.
     /// </remarks>
-    /// <exception cref="IOException">
-    /// Thrown if the file cannot be created (e.g., due to permissions or disk space).
+    /// <exception cref="ArgumentException">
+    /// Thrown if <paramref name="extension"/> is an empty string.
     /// </exception>
     public TempFile(string? extension = null)
     {

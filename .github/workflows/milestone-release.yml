@@ -138,10 +138,14 @@ jobs:
 
               const existing = await findRelease(tagName);
               if (existing) {
+                // Moving a tag deletes it first, which turns its release into a draft, so publish it
+                // again. Without the tag name, GitHub drops the draft's tag for an untagged- one.
                 await github.rest.repos.updateRelease({
                   owner, repo,
                   release_id: existing.id,
-                  body: body
+                  tag_name: tagName,
+                  body: body,
+                  draft: false
                 });
                 console.log(`Release already existed, updated: ${tagName}`);
                 return;
